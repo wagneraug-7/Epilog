@@ -1,0 +1,171 @@
+import type {
+  Episode,
+  LibraryStatus,
+  MediaItem,
+  MediaItemWithProgress,
+  MediaType,
+  Season,
+  SeasonWithProgress,
+} from '@/types/models';
+
+export interface MediaRow {
+  id: number;
+  tmdb_id: number | null;
+  media_type: string;
+  title: string;
+  original_title: string | null;
+  overview: string | null;
+  poster_path: string | null;
+  release_year: number | null;
+  genres: string;
+  runtime: number | null;
+  status: string;
+  production_status: string | null;
+  total_seasons: number | null;
+  is_manual: number;
+  date_added: string;
+  completed_at: string | null;
+  last_activity_at: string;
+  last_watched_at: string | null;
+  metadata_updated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MediaProgressRow extends MediaRow {
+  episode_count: number | null;
+  watched_episode_count: number | null;
+}
+
+export interface SeasonRow {
+  id: number;
+  media_item_id: number;
+  season_number: number;
+  tmdb_id: number | null;
+  name: string | null;
+  overview: string | null;
+  air_date: string | null;
+  poster_path: string | null;
+  total_episodes: number;
+}
+
+export interface SeasonProgressRow extends SeasonRow {
+  episode_count: number | null;
+  watched_episode_count: number | null;
+}
+
+export interface EpisodeRow {
+  id: number;
+  season_id: number;
+  season_number: number;
+  episode_number: number;
+  tmdb_id: number | null;
+  name: string | null;
+  overview: string | null;
+  air_date: string | null;
+  runtime: number | null;
+  still_path: string | null;
+  watched: number;
+  watched_at: string | null;
+}
+
+export function parseGenres(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((value): value is string => typeof value === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export function toMediaType(value: string): MediaType {
+  return value === 'series' ? 'series' : 'movie';
+}
+
+export function toLibraryStatus(value: string): LibraryStatus {
+  switch (value) {
+    case 'WATCHING':
+    case 'COMPLETED':
+    case 'PAUSED':
+    case 'DROPPED':
+      return value;
+    case 'PLANNED':
+    default:
+      return 'PLANNED';
+  }
+}
+
+export function mapMediaRow(row: MediaRow): MediaItem {
+  return {
+    id: row.id,
+    tmdbId: row.tmdb_id,
+    mediaType: toMediaType(row.media_type),
+    title: row.title,
+    originalTitle: row.original_title,
+    overview: row.overview,
+    posterPath: row.poster_path,
+    releaseYear: row.release_year,
+    genres: parseGenres(row.genres),
+    runtime: row.runtime,
+    status: toLibraryStatus(row.status),
+    productionStatus: row.production_status,
+    totalSeasons: row.total_seasons,
+    isManual: row.is_manual === 1,
+    dateAdded: row.date_added,
+    completedAt: row.completed_at,
+    lastActivityAt: row.last_activity_at,
+    lastWatchedAt: row.last_watched_at,
+    metadataUpdatedAt: row.metadata_updated_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapMediaWithProgressRow(row: MediaProgressRow): MediaItemWithProgress {
+  return {
+    ...mapMediaRow(row),
+    episodeCount: row.episode_count ?? 0,
+    watchedEpisodeCount: row.watched_episode_count ?? 0,
+  };
+}
+
+export function mapSeasonRow(row: SeasonRow): Season {
+  return {
+    id: row.id,
+    mediaItemId: row.media_item_id,
+    seasonNumber: row.season_number,
+    tmdbId: row.tmdb_id,
+    name: row.name,
+    overview: row.overview,
+    airDate: row.air_date,
+    posterPath: row.poster_path,
+    totalEpisodes: row.total_episodes,
+  };
+}
+
+export function mapSeasonWithProgressRow(row: SeasonProgressRow): SeasonWithProgress {
+  return {
+    ...mapSeasonRow(row),
+    episodeCount: row.episode_count ?? 0,
+    watchedEpisodeCount: row.watched_episode_count ?? 0,
+  };
+}
+
+export function mapEpisodeRow(row: EpisodeRow): Episode {
+  return {
+    id: row.id,
+    seasonId: row.season_id,
+    seasonNumber: row.season_number,
+    episodeNumber: row.episode_number,
+    tmdbId: row.tmdb_id,
+    name: row.name,
+    overview: row.overview,
+    airDate: row.air_date,
+    runtime: row.runtime,
+    stillPath: row.still_path,
+    watched: row.watched === 1,
+    watchedAt: row.watched_at,
+  };
+}

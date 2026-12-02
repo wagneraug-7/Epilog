@@ -1,0 +1,403 @@
+import type { SqlExecutor } from '@/database/executor';
+import { getSetting, SETTINGS_KEYS } from '@/database/repositories/settingsRepository';
+import type { GeneratedSeason } from '@/types/models';
+import { mapWithConcurrency } from '@/utils/concurrency';
+import type {
+  RawMovieDetails,
+  RawMovieSearchResponse,
+  RawSeasonDetails,
+  RawTvDetails,
+  RawTvSearchResponse,
+  TmdbMediaDetails,
+  TmdbMediaType,
+  TmdbSearchFilter,
+  TmdbSearchItem,
+  TmdbSeasonBundle,
+  TmdbSeriesBundle,
+} from './types';
+
+const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
+const DEFAULT_LANGUAGE = 'pt-BR';
+const FALLBACK_LANGUAGE = 'en-US';
+const REQUEST_TIMEOUT_MS = 20_000;
+
+export type TmdbErrorKind =
+  | 'no-key'
+  | 'network'
+  | 'invalid-key'
+  | 'rate-limit'
+  | 'not-found'
+  | 'http'
+  | 'parse';
+
+export class TmdbError extends Error {
+  constructor(
+    message: string,
+    public readonly kind: TmdbErrorKind,
+    public readonly status?: number
+  ) {
+    super(message);
+    this.name = 'TmdbError';
+  }
+}
+
+export function describeTmdbError(error: unknown): string {
+  if (!(error instanceof TmdbError)) {
+    return 'Não foi possível consultar o TMDB. Tente novamente.';
+  }
+  switch (error.kind) {
+    case 'no-key':
+      return 'Nenhuma chave do TMDB configurada. Você ainda pode cadastrar títulos manualmente.';
+    case 'invalid-key':
+      return 'A chave do TMDB foi recusada. Verifique a chave nas configurações.';
+    case 'rate-limit':
+      return 'Muitas consultas ao TMDB em pouco tempo. Aguarde alguns instantes e tente novamente.';
+    case 'network':
+      return 'Sem conexão com o TMDB. Verifique sua internet ou cadastre o título manualmente.';
+    case 'not-found':
+      return 'Este título não foi encontrado no TMDB.';
+    case 'parse':
+      return 'O TMDB retornou uma resposta inesperada. Tente novamente mais tarde.';
+    case 'http':
+    default:
+      return error.status
+        ? `O TMDB retornou um erro (HTTP ${error.status}). Tente novamente.`
+        : 'O TMDB retornou um erro. Tente novamente.';
+  }
+}
+
+export interface TmdbClientOptions {
+  fetchImpl?: typeof fetch;
+  /** Usado em testes e como fallback quando não há chave salva no aplicativo. */
+  envApiKey?: string | null;
+}
+
+export interface TmdbClient {
+  hasApiKey(): Promise<boolean>;
+  testApiKey(): Promise<void>;
+  search(query: string, filter: TmdbSearchFilter): Promise<TmdbSearchItem[]>;
+  getMovieDetails(tmdbId: number): Promise<TmdbMediaDetails>;
+  getSeriesDetails(tmdbId: number): Promise<TmdbMediaDetails>;
+  getSeriesBundle(tmdbId: number): Promise<TmdbSeriesBundle>;
+}
+
+function parseYear(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const year = Number(value.slice(0, 4));
+  return Number.isFinite(year) && year > 0 ? year : null;
+}
+
+function cleanText(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function mapMovieDetails(raw: RawMovieDetails, fallback?: RawMovieDetails): TmdbMediaDetails {
+  const source = fallback ?? raw;
+  return {
+    tmdbId: raw.id,
+    mediaType: 'movie',
+    title: cleanText(raw.title) ?? cleanText(source.title) ?? cleanText(raw.original_title) ?? 'Sem título',
+    originalTitle: cleanText(raw.original_title) ?? cleanText(source.original_title),
+    overview: cleanText(raw.overview) ?? cleanText(source.overview),
+    posterPath: raw.poster_path ?? source.poster_path ?? null,
+    releaseYear: parseYear(raw.release_date) ?? parseYear(source.release_date),
+    genres: (raw.genres ?? source.genres ?? []).map((genre) => genre.name),
+    runtime: raw.runtime ?? source.runtime ?? null,
+    productionStatus: cleanText(raw.status) ?? cleanText(source.status),
+    totalSeasons: null,
+  };
+}
+
+function mapTvDetails(raw: RawTvDetails, fallback?: RawTvDetails): TmdbMediaDetails {
+  const source = fallback ?? raw;
+  const runtime =
+    raw.episode_run_time?.find((value) => value > 0) ??
+    source.episode_run_time?.find((value) => value > 0) ??
+    raw.runtime ??
+    source.runtime ??
+    null;
+
+  return {
+    tmdbId: raw.id,
+    mediaType: 'series',
+    title: cleanText(raw.name) ?? cleanText(source.name) ?? cleanText(raw.original_name) ?? 'Sem título',
+    originalTitle: cleanText(raw.original_name) ?? cleanText(source.original_name),
+    overview: cleanText(raw.overview) ?? cleanText(source.overview),
+    posterPath: raw.poster_path ?? source.poster_path ?? null,
+    releaseYear: parseYear(raw.first_air_date) ?? parseYear(source.first_air_date),
+    genres: (raw.genres ?? source.genres ?? []).map((genre) => genre.name),
+    runtime,
+    productionStatus: cleanText(raw.status) ?? cleanText(source.status),
+    totalSeasons: raw.number_of_seasons ?? source.number_of_seasons ?? null,
+  };
+}
+
+export function createTmdbClient(
+  db: SqlExecutor,
+  options: TmdbClientOptions = {}
+): TmdbClient {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const envApiKey = (options.envApiKey ?? process.env.EXPO_PUBLIC_TMDB_API_KEY ?? '').trim();
+
+  async function resolveApiKey(): Promise<string> {
+    const stored = await getSetting(db, SETTINGS_KEYS.tmdbApiKey);
+    const key = (stored ?? envApiKey).trim();
+    if (!key) {
+      throw new TmdbError(
+        'Configure uma chave da API do TMDB nas configurações.',
+        'no-key'
+      );
+    }
+    return key;
+  }
+
+  async function request<T>(
+    path: string,
+    params: Record<string, string | number | undefined> = {},
+    language: string = DEFAULT_LANGUAGE
+  ): Promise<T> {
+    const apiKey = await resolveApiKey();
+    const url = new URL(`${TMDB_BASE_URL}${path}`);
+    url.searchParams.set('api_key', apiKey);
+    url.searchParams.set('language', language);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let response: Response;
+    try {
+      response = await fetchImpl(url.toString(), {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const aborted = error instanceof Error && error.name === 'AbortError';
+      throw new TmdbError(
+        aborted
+          ? 'A consulta ao TMDB demorou demais.'
+          : 'Falha de conexão com o TMDB.',
+        'network'
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (response.status === 401) {
+      throw new TmdbError('Chave do TMDB inválida.', 'invalid-key', 401);
+    }
+    if (response.status === 404) {
+      throw new TmdbError('Recurso não encontrado no TMDB.', 'not-found', 404);
+    }
+    if (response.status === 429) {
+      throw new TmdbError('Limite de requisições do TMDB atingido.', 'rate-limit', 429);
+    }
+    if (!response.ok) {
+      throw new TmdbError(
+        `O TMDB retornou HTTP ${response.status}.`,
+        'http',
+        response.status
+      );
+    }
+
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new TmdbError('Resposta inválida do TMDB.', 'parse');
+    }
+  }
+
+  /** Busca detalhes em pt-BR e, se necessário, completa campos vazios com o idioma original. */
+  async function requestPair<T extends RawMovieDetails | RawTvDetails>(
+    path: string
+  ): Promise<{ primary: T; fallback: T | null }> {
+    const primary = await request<T>(path);
+    const missingOverview = !cleanText(primary.overview);
+    const missingTitle = !cleanText(
+      (primary as RawMovieDetails).title ?? (primary as RawTvDetails).name ?? null
+    );
+    if (!missingOverview && !missingTitle) return { primary, fallback: null };
+    try {
+      const fallback = await request<T>(path, {}, FALLBACK_LANGUAGE);
+      return { primary, fallback };
+    } catch {
+      return { primary, fallback: null };
+    }
+  }
+
+  async function search(
+    query: string,
+    filter: TmdbSearchFilter
+  ): Promise<TmdbSearchItem[]> {
+    const term = query.trim();
+    if (!term) return [];
+
+    const results: TmdbSearchItem[] = [];
+
+    if (filter === 'all' || filter === 'movie') {
+      const response = await request<RawMovieSearchResponse>('/search/movie', {
+        query: term,
+        include_adult: 'false',
+        page: 1,
+      });
+      for (const raw of response.results ?? []) {
+        const title = cleanText(raw.title) ?? cleanText(raw.original_title);
+        if (!title) continue;
+        results.push({
+          tmdbId: raw.id,
+          mediaType: 'movie',
+          title,
+          originalTitle: cleanText(raw.original_title),
+          overview: cleanText(raw.overview),
+          posterPath: raw.poster_path ?? null,
+          releaseYear: parseYear(raw.release_date),
+          popularity: raw.popularity ?? 0,
+        });
+      }
+    }
+
+    if (filter === 'all' || filter === 'series') {
+      const response = await request<RawTvSearchResponse>('/search/tv', {
+        query: term,
+        include_adult: 'false',
+        page: 1,
+      });
+      for (const raw of response.results ?? []) {
+        const title = cleanText(raw.name) ?? cleanText(raw.original_name);
+        if (!title) continue;
+        results.push({
+          tmdbId: raw.id,
+          mediaType: 'series',
+          title,
+          originalTitle: cleanText(raw.original_name),
+          overview: cleanText(raw.overview),
+          posterPath: raw.poster_path ?? null,
+          releaseYear: parseYear(raw.first_air_date),
+          popularity: raw.popularity ?? 0,
+        });
+      }
+    }
+
+    return results.sort((a, b) => b.popularity - a.popularity);
+  }
+
+  async function getMovieDetails(tmdbId: number): Promise<TmdbMediaDetails> {
+    const { primary, fallback } = await requestPair<RawMovieDetails>(`/movie/${tmdbId}`);
+    return mapMovieDetails(primary, fallback ?? undefined);
+  }
+
+  async function getSeriesDetails(tmdbId: number): Promise<TmdbMediaDetails> {
+    const { primary, fallback } = await requestPair<RawTvDetails>(`/tv/${tmdbId}`);
+    return mapTvDetails(primary, fallback ?? undefined);
+  }
+
+  async function getSeasonBundle(
+    tmdbId: number,
+    seasonNumber: number
+  ): Promise<TmdbSeasonBundle> {
+    const raw = await request<RawSeasonDetails>(`/tv/${tmdbId}/season/${seasonNumber}`);
+    let overview = cleanText(raw.overview);
+    if (!overview) {
+      try {
+        const fallback = await request<RawSeasonDetails>(
+          `/tv/${tmdbId}/season/${seasonNumber}`,
+          {},
+          FALLBACK_LANGUAGE
+        );
+        overview = cleanText(fallback.overview);
+      } catch {
+        // Uma sinopse ausente não impede a importação da temporada.
+      }
+    }
+    return {
+      seasonNumber: raw.season_number ?? seasonNumber,
+      tmdbId: raw.id ?? null,
+      name: cleanText(raw.name) ?? `Temporada ${seasonNumber}`,
+      overview,
+      airDate: cleanText(raw.air_date),
+      posterPath: raw.poster_path ?? null,
+      episodes: (raw.episodes ?? []).map((episode) => ({
+        episodeNumber: episode.episode_number,
+        tmdbId: episode.id ?? null,
+        name: cleanText(episode.name),
+        overview: cleanText(episode.overview),
+        airDate: cleanText(episode.air_date),
+        runtime: episode.runtime ?? null,
+        stillPath: episode.still_path ?? null,
+      })),
+    };
+  }
+
+  async function getSeriesBundle(tmdbId: number): Promise<TmdbSeriesBundle> {
+    const { primary, fallback } = await requestPair<RawTvDetails>(`/tv/${tmdbId}`);
+    const media = mapTvDetails(primary, fallback ?? undefined);
+    const warnings: string[] = [];
+
+    const detailsForSeasons = (primary.seasons?.length ?? 0) > 0 ? primary : (fallback ?? primary);
+
+    const seasonSummaries = (detailsForSeasons.seasons ?? [])
+      .filter((season) => season.season_number >= 1 && (season.episode_count ?? 0) > 0)
+      .sort((a, b) => a.season_number - b.season_number);
+
+    const seasons = await mapWithConcurrency(seasonSummaries, 4, async (summary) => {
+      try {
+        return await getSeasonBundle(tmdbId, summary.season_number);
+      } catch (error) {
+        if (error instanceof TmdbError && error.kind === 'invalid-key') throw error;
+        warnings.push(
+          `A temporada ${summary.season_number} não pôde ser carregada agora.`
+        );
+        return null;
+      }
+    });
+
+    const validSeasons = seasons.filter(
+      (season): season is TmdbSeasonBundle => season !== null
+    );
+
+    return { media, seasons: validSeasons, warnings };
+  }
+
+  async function testApiKey(): Promise<void> {
+    await request<{ images?: unknown }>('/configuration', {});
+  }
+
+  return {
+    hasApiKey: async () => {
+      const stored = await getSetting(db, SETTINGS_KEYS.tmdbApiKey);
+      return Boolean((stored ?? envApiKey).trim());
+    },
+    testApiKey,
+    search,
+    getMovieDetails,
+    getSeriesDetails,
+    getSeriesBundle,
+  };
+}
+
+export function toGeneratedSeasons(bundle: TmdbSeriesBundle): GeneratedSeason[] {
+  return bundle.seasons.map((season) => ({
+    seasonNumber: season.seasonNumber,
+    tmdbId: season.tmdbId,
+    name: season.name,
+    overview: season.overview,
+    airDate: season.airDate,
+    posterPath: season.posterPath,
+    episodes: season.episodes.map((episode) => ({
+      episodeNumber: episode.episodeNumber,
+      tmdbId: episode.tmdbId,
+      name: episode.name,
+      overview: episode.overview,
+      airDate: episode.airDate,
+      runtime: episode.runtime,
+      stillPath: episode.stillPath,
+    })),
+  }));
+}
+
+export function tmdbTypeToMediaType(type: TmdbMediaType): 'movie' | 'series' {
+  return type;
+}

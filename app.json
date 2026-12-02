@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Epilog",
+    "slug": "epilog",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "epilog",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0F1115",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.epilog.app",
+      "infoPlist": {
+        "CFBundleDisplayName": "Epilog",
+        "NSPhotoLibraryUsageDescription": "O Epilog usa suas fotos apenas quando você escolhe uma imagem para o backup."
+      }
+    },
+    "android": {
+      "package": "com.epilog.app",
+      "versionCode": 1,
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#0F1115",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#0F1115",
+          "dark": {
+            "backgroundColor": "#0F1115"
+          }
+        }
+      ],
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "appName": "Epilog",
+      "privacyNote": "Todos os dados ficam armazenados apenas neste dispositivo."
+    }
+  }
+}

@@ -1,0 +1,71 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+.expo-shared/
+dist/
+web-build/
+expo-env.d.ts
+
+# local agent tooling (not part of the app)
+AGENTS.md
+opencode.jsonc
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env.*
+!.env.example
+
+# local databases (SQLite from the app or tests)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# backups exported by the app
+epilog-backup-*.json
+
+# test artifacts
+coverage/
+*.log
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# OS / editor / local SDK artifacts
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+local.properties
