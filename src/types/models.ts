@@ -69,6 +69,10 @@ export interface Episode {
   stillPath: string | null;
   watched: boolean;
   watchedAt: string | null;
+  /** Avaliação pessoal do episódio, de 0.5 a 5.0 (meia estrela). */
+  userRating: number | null;
+  /** Anotações pessoais sobre o episódio. */
+  notes: string | null;
 }
 
 export interface EpisodeRef {
@@ -88,6 +92,8 @@ export interface GeneratedEpisode {
   tmdbId?: number | null;
   watched?: boolean;
   watchedAt?: string | null;
+  userRating?: number | null;
+  notes?: string | null;
 }
 
 export interface GeneratedSeason {
@@ -154,4 +160,50 @@ export interface NextEpisodeInfo {
   airDate: string | null;
   watchedEpisodes: number;
   totalEpisodes: number;
+}
+
+/** Uma visualização registrada (um filme ou um episódio). */
+export interface WatchHistoryEntry {
+  id: number;
+  mediaItemId: number;
+  /** `null` para filmes; preenchido para episódios. */
+  episodeId: number | null;
+  watchedAt: string;
+  createdAt: string;
+}
+
+/** Evento de visualização já enriquecido para a timeline global. */
+export interface RecentWatchEvent {
+  id: number;
+  mediaItemId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string | null;
+  episodeId: number | null;
+  seasonId: number | null;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  episodeName: string | null;
+  watchedAt: string;
+}
+
+/** Contagem de títulos da biblioteca por status. */
+export type LibraryStatusCounts = Record<LibraryStatus, number>;
+
+/** Estatísticas agregadas da biblioteca e do histórico de visualizações. */
+export interface LibraryStats {
+  /** Filmes + séries cadastrados. */
+  totalTitles: number;
+  /** Filmes com `status = 'COMPLETED'`. */
+  completedMovies: number;
+  /** Episódios únicos marcados como assistidos. */
+  watchedEpisodes: number;
+  /** Visualizações de filmes no histórico (inclui rewatches). */
+  totalMovieWatches: number;
+  /** Visualizações de episódios no histórico (inclui rewatches). */
+  totalEpisodeWatches: number;
+  /** Tempo real assistido, em minutos, calculado a partir do histórico. */
+  totalWatchMinutes: number;
+  /** Títulos agrupados por status. */
+  byStatus: LibraryStatusCounts;
 }

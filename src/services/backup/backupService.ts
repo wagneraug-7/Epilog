@@ -1,7 +1,7 @@
 import type { SqlExecutor } from '@/database/executor';
-import type { EpisodeRow, MediaRow, SeasonRow } from '@/database/rows';
+import type { EpisodeRow, MediaRow, SeasonRow, WatchHistoryRow } from '@/database/rows';
 import { mapMediaRow } from '@/database/rows';
-import { insertEpisode, insertSeason } from '@/database/repositories/seriesRepository';
+import { insertEpisode, insertSeason, syncTotalSeasons } from '@/database/repositories/seriesRepository';
 import { normalizeTitle } from '@/utils/format';
 import { nowIso } from '@/utils/date';
 import type { GeneratedSeason, MediaItem } from '@/types/models';
@@ -11,14 +11,24 @@ import {
   BACKUP_VERSION,
   BackupValidationError,
 } from './types';
-import type { BackupFile, BackupMedia, BackupSeason, ImportSummary } from './types';
+import type {
+  BackupFile,
+  BackupMedia,
+  BackupSeason,
+  BackupWatchEntry,
+  ImportSummary,
+} from './types';
 import { validateBackup } from './validation';
+
+function toBackupWatchEntry(row: WatchHistoryRow): BackupWatchEntry {
+  return { watchedAt: row.watched_at, createdAt: row.created_at };
+}
 
 export async function exportBackup(
   db: SqlExecutor,
   appVersion: string
 ): Promise<BackupFile> {
-  const [mediaRows, seasonRows, episodeRows] = await Promise.all([
+  const [mediaRows, seasonRows, episodeRows, watchRows] = await Promise.all([
     db.getAllAsync<MediaRow>('SELECT * FROM media_items ORDER BY id ASC'),
     db.getAllAsync<SeasonRow>(
       'SELECT * FROM seasons ORDER BY media_item_id ASC, season_number ASC'
@@ -29,7 +39,25 @@ export async function exportBackup(
          JOIN seasons s ON s.id = e.season_id
         ORDER BY s.media_item_id ASC, s.season_number ASC, e.episode_number ASC`
     ),
+    db.getAllAsync<WatchHistoryRow>(
+      'SELECT * FROM watch_history ORDER BY watched_at ASC, id ASC'
+    ),
   ]);
+
+  const watchByEpisode = new Map<number, BackupWatchEntry[]>();
+  const watchByMovie = new Map<number, BackupWatchEntry[]>();
+  for (const row of watchRows) {
+    const entry = toBackupWatchEntry(row);
+    if (row.episode_id !== null) {
+      const list = watchByEpisode.get(row.episode_id) ?? [];
+      list.push(entry);
+      watchByEpisode.set(row.episode_id, list);
+    } else {
+      const list = watchByMovie.get(row.media_item_id) ?? [];
+      list.push(entry);
+      watchByMovie.set(row.media_item_id, list);
+    }
+  }
 
   const episodesBySeason = new Map<number, EpisodeRow[]>();
   for (const episode of episodeRows) {
@@ -62,8 +90,11 @@ export async function exportBackup(
         airDate: episode.air_date,
         runtime: episode.runtime,
         stillPath: episode.still_path,
+        userRating: episode.user_rating,
+        notes: episode.notes,
         watched: episode.watched === 1,
         watchedAt: episode.watched_at,
+        watchHistory: watchByEpisode.get(episode.id) ?? [],
       })),
     }));
 
@@ -87,6 +118,8 @@ export async function exportBackup(
       lastWatchedAt: media.lastWatchedAt,
       metadataUpdatedAt: media.metadataUpdatedAt,
       seasons: media.mediaType === 'series' ? seasons : [],
+      watchHistory:
+        media.mediaType === 'movie' ? (watchByMovie.get(row.id) ?? []) : undefined,
     };
   });
 
@@ -155,10 +188,123 @@ function toGeneratedSeason(season: BackupSeason): GeneratedSeason {
       airDate: episode.airDate,
       runtime: episode.runtime,
       stillPath: episode.stillPath,
+      userRating: episode.userRating,
+      notes: episode.notes,
       watched: episode.watched,
       watchedAt: episode.watchedAt,
     })),
   };
+}
+
+/**
+ * Insere uma visualização apenas se ainda não existir uma idêntica para o
+ * mesmo filme/episódio. Torna a importação idempotente mesmo com rewatches.
+ */
+async function insertWatchEntryIfMissing(
+  db: SqlExecutor,
+  mediaItemId: number,
+  episodeId: number | null,
+  watchedAt: string,
+  createdAt: string | null
+): Promise<void> {
+  const existing = await db.getFirstAsync<{ id: number }>(
+    `SELECT id FROM watch_history
+      WHERE media_item_id = ? AND episode_id IS ? AND watched_at = ?
+      LIMIT 1`,
+    [mediaItemId, episodeId, watchedAt]
+  );
+  if (existing) return;
+
+  await db.runAsync(
+    `INSERT INTO watch_history (media_item_id, episode_id, watched_at, created_at)
+     VALUES (?, ?, ?, ?)`,
+    [mediaItemId, episodeId, watchedAt, createdAt ?? nowIso()]
+  );
+}
+
+/**
+ * Restaura o histórico depois que o título e seus episódios já estão no banco.
+ *
+ * - Backup v3: usa as entradas de `watchHistory`, sem duplicar datas já
+ *   existentes para o mesmo filme/episódio.
+ * - Backup v1/v2: gera a visualização inicial a partir de `watchedAt`
+ *   (episódios assistidos) ou `completedAt` (filme concluído).
+ */
+async function restoreWatchHistoryForMedia(
+  db: SqlExecutor,
+  mediaItemId: number,
+  item: BackupMedia,
+  legacyWithoutHistory: boolean
+): Promise<void> {
+  if (item.mediaType === 'movie') {
+    if (legacyWithoutHistory) {
+      if (item.status !== 'COMPLETED') return;
+      const watchedAt = item.completedAt ?? item.lastWatchedAt ?? item.dateAdded;
+      await insertWatchEntryIfMissing(db, mediaItemId, null, watchedAt, item.completedAt);
+      return;
+    }
+
+    for (const entry of item.watchHistory ?? []) {
+      await insertWatchEntryIfMissing(
+        db,
+        mediaItemId,
+        null,
+        entry.watchedAt,
+        entry.createdAt ?? null
+      );
+    }
+    return;
+  }
+
+  const rows = await db.getAllAsync<{
+    id: number;
+    season_number: number;
+    episode_number: number;
+    watched_at: string | null;
+  }>(
+    `SELECT e.id, s.season_number, e.episode_number, e.watched_at
+       FROM episodes e
+       JOIN seasons s ON s.id = e.season_id
+      WHERE s.media_item_id = ?`,
+    [mediaItemId]
+  );
+
+  const episodesByKey = new Map<string, { id: number; watchedAt: string | null }>();
+  for (const row of rows) {
+    episodesByKey.set(`${row.season_number}x${row.episode_number}`, {
+      id: row.id,
+      watchedAt: row.watched_at,
+    });
+  }
+
+  for (const season of item.seasons) {
+    for (const episode of season.episodes) {
+      const stored = episodesByKey.get(
+        `${season.seasonNumber}x${episode.episodeNumber}`
+      );
+      if (!stored) continue;
+
+      if (legacyWithoutHistory) {
+        if (!episode.watched) continue;
+        const watchedAt =
+          episode.watchedAt ??
+          stored.watchedAt ??
+          item.lastWatchedAt ??
+          item.dateAdded;
+        await insertWatchEntryIfMissing(db, mediaItemId, stored.id, watchedAt, null);
+      } else {
+        for (const entry of episode.watchHistory ?? []) {
+          await insertWatchEntryIfMissing(
+            db,
+            mediaItemId,
+            stored.id,
+            entry.watchedAt,
+            entry.createdAt ?? null
+          );
+        }
+      }
+    }
+  }
 }
 
 async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<number> {
@@ -187,7 +333,7 @@ async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<num
       item.dateAdded,
       completedAt,
       item.lastActivityAt,
-      item.mediaType === 'movie' ? completedAt : item.lastWatchedAt,
+      item.mediaType === 'movie' ? (item.lastWatchedAt ?? completedAt) : item.lastWatchedAt,
       item.metadataUpdatedAt,
       timestamp,
       timestamp,
@@ -199,12 +345,7 @@ async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<num
     await insertSeason(db, mediaId, toGeneratedSeason(season));
   }
   if (item.mediaType === 'series') {
-    await db.runAsync(
-      `UPDATE media_items
-          SET total_seasons = (SELECT COUNT(*) FROM seasons WHERE media_item_id = ?)
-        WHERE id = ?`,
-      [mediaId, mediaId]
-    );
+    await syncTotalSeasons(db, mediaId);
   }
   return mediaId;
 }
@@ -282,8 +423,12 @@ async function mergeBackupItem(
         id: number;
         watched: number;
         watched_at: string | null;
+        user_rating: number | null;
+        notes: string | null;
       }>(
-        'SELECT id, watched, watched_at FROM episodes WHERE season_id = ? AND episode_number = ?',
+        `SELECT id, watched, watched_at, user_rating, notes
+           FROM episodes
+          WHERE season_id = ? AND episode_number = ?`,
         [seasonId, episode.episodeNumber]
       );
 
@@ -296,6 +441,8 @@ async function mergeBackupItem(
           airDate: episode.airDate,
           runtime: episode.runtime,
           stillPath: episode.stillPath,
+          userRating: episode.userRating,
+          notes: episode.notes,
           watched: episode.watched,
           watchedAt: episode.watchedAt,
         });
@@ -303,15 +450,30 @@ async function mergeBackupItem(
         continue;
       }
 
+      // Nunca desmarca um episódio. Dados pessoais locais já preenchidos
+      // prevalecem: o backup só completa campos que estão vazios no aparelho.
+      const assignments: string[] = [];
+      const params: (string | number | null)[] = [];
+
       if (episode.watched && existingEpisode.watched === 0) {
-        await db.runAsync(
-          `UPDATE episodes
-              SET watched = 1,
-                  watched_at = COALESCE(watched_at, ?, ?)
-            WHERE id = ?`,
-          [episode.watchedAt, timestamp, existingEpisode.id]
-        );
+        assignments.push('watched = 1', 'watched_at = COALESCE(watched_at, ?, ?)');
+        params.push(episode.watchedAt, timestamp);
         restoredEpisodes += 1;
+      }
+      if (episode.userRating !== null && existingEpisode.user_rating === null) {
+        assignments.push('user_rating = ?');
+        params.push(episode.userRating);
+      }
+      if (episode.notes !== null && existingEpisode.notes === null) {
+        assignments.push('notes = ?');
+        params.push(episode.notes);
+      }
+
+      if (assignments.length > 0) {
+        await db.runAsync(`UPDATE episodes SET ${assignments.join(', ')} WHERE id = ?`, [
+          ...params,
+          existingEpisode.id,
+        ]);
       }
     }
   }
@@ -323,17 +485,18 @@ async function mergeBackupItem(
     [existing.id]
   );
 
+  await syncTotalSeasons(db, existing.id);
+
   await db.runAsync(
     `UPDATE media_items
-        SET total_seasons = (SELECT COUNT(*) FROM seasons WHERE media_item_id = ?),
-            last_watched_at = (
+        SET last_watched_at = (
               SELECT MAX(e.watched_at)
                 FROM episodes e
                 JOIN seasons s ON s.id = e.season_id
                WHERE s.media_item_id = media_items.id AND e.watched = 1
             )
       WHERE id = ?`,
-    [existing.id, existing.id]
+    [existing.id]
   );
 
   return { restoredEpisodes, restoredSeasons };
@@ -351,10 +514,16 @@ export async function importBackup(
   db: SqlExecutor,
   backup: BackupFile
 ): Promise<ImportSummary> {
-  if (backup.format !== BACKUP_FORMAT || backup.version > BACKUP_VERSION) {
+  if (
+    backup.format !== BACKUP_FORMAT ||
+    !Number.isInteger(backup.version) ||
+    backup.version < 1 ||
+    backup.version > BACKUP_VERSION
+  ) {
     throw new BackupValidationError('Backup inválido para esta versão do Epilog.');
   }
 
+  const legacyWithoutHistory = backup.version < 3;
   const summary: ImportSummary = {
     importedItems: 0,
     mergedItems: 0,
@@ -367,12 +536,24 @@ export async function importBackup(
     for (const item of backup.items) {
       const existing = await findExistingItem(db, item);
       if (!existing) {
-        await insertBackupItem(db, item);
+        const mediaId = await insertBackupItem(db, item);
+        await restoreWatchHistoryForMedia(
+          db,
+          mediaId,
+          item,
+          legacyWithoutHistory
+        );
         summary.importedItems += 1;
         continue;
       }
 
       const merged = await mergeBackupItem(db, existing, item);
+      await restoreWatchHistoryForMedia(
+        db,
+        existing.id,
+        item,
+        legacyWithoutHistory
+      );
       summary.mergedItems += 1;
       summary.restoredEpisodes += merged.restoredEpisodes;
       summary.restoredSeasons += merged.restoredSeasons;

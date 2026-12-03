@@ -6,6 +6,7 @@ import type {
   MediaType,
   Season,
   SeasonWithProgress,
+  WatchHistoryEntry,
 } from '@/types/models';
 
 export interface MediaRow {
@@ -67,6 +68,16 @@ export interface EpisodeRow {
   still_path: string | null;
   watched: number;
   watched_at: string | null;
+  user_rating: number | null;
+  notes: string | null;
+}
+
+export interface WatchHistoryRow {
+  id: number;
+  media_item_id: number;
+  episode_id: number | null;
+  watched_at: string;
+  created_at: string;
 }
 
 export function parseGenres(raw: string | null | undefined): string[] {
@@ -167,5 +178,17 @@ export function mapEpisodeRow(row: EpisodeRow): Episode {
     stillPath: row.still_path,
     watched: row.watched === 1,
     watchedAt: row.watched_at,
+    userRating: row.user_rating,
+    notes: row.notes,
+  };
+}
+
+export function mapWatchHistoryRow(row: WatchHistoryRow): WatchHistoryEntry {
+  return {
+    id: row.id,
+    mediaItemId: row.media_item_id,
+    episodeId: row.episode_id,
+    watchedAt: row.watched_at,
+    createdAt: row.created_at,
   };
 }

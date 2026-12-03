@@ -115,4 +115,54 @@ describe('progresso de séries', () => {
     ]);
     expect(isSeriesUpToDate('COMPLETED', caughtUp)).toBe(false);
   });
+
+  it('ignora especiais pendentes no total, no próximo episódio e em "em dia"', () => {
+    const withSpecials = [
+      { seasonNumber: 0, episodeNumber: 1, watched: false, airDate: '2010-01-01' },
+      { seasonNumber: 0, episodeNumber: 2, watched: false, airDate: '2010-02-01' },
+      { seasonNumber: 1, episodeNumber: 1, watched: true, airDate: '2020-01-01' },
+      { seasonNumber: 1, episodeNumber: 2, watched: true, airDate: '2020-01-08' },
+    ];
+
+    const progress = computeSeriesProgress(withSpecials, { today: '2026-01-01' });
+    expect(progress.totalEpisodes).toBe(2);
+    expect(progress.watchedEpisodes).toBe(2);
+    expect(progress.percent).toBe(100);
+    expect(progress.isCaughtUp).toBe(true);
+    expect(progress.nextEpisode).toBeNull();
+    // Especiais não aparecem na lista de temporadas do progresso oficial.
+    expect(progress.seasons.map((season) => season.seasonNumber)).toEqual([1]);
+    expect(isSeriesUpToDate('WATCHING', progress)).toBe(true);
+    expect(suggestSeriesCompletion('Ended', progress)).toBe(true);
+  });
+
+  it('prefere episódio regular pendente a especiais ainda não vistos', () => {
+    const withSpecials = [
+      { seasonNumber: 0, episodeNumber: 1, watched: false, airDate: '2010-01-01' },
+      { seasonNumber: 1, episodeNumber: 1, watched: true, airDate: '2020-01-01' },
+      { seasonNumber: 1, episodeNumber: 2, watched: false, airDate: '2020-01-08' },
+    ];
+
+    const progress = computeSeriesProgress(withSpecials, { today: '2026-01-01' });
+    expect(progress.nextEpisode).toMatchObject({ seasonNumber: 1, episodeNumber: 2 });
+    expect(progress.isCaughtUp).toBe(false);
+    expect(suggestSeriesCompletion('Ended', progress)).toBe(false);
+  });
+
+  it('mantém o progresso individual da temporada 0 disponível', () => {
+    const withSpecials = [
+      { seasonNumber: 0, episodeNumber: 1, watched: true },
+      { seasonNumber: 0, episodeNumber: 2, watched: false },
+      { seasonNumber: 1, episodeNumber: 1, watched: true },
+    ];
+
+    const specials = getSeasonProgress(withSpecials, 0);
+    expect(specials).toMatchObject({
+      seasonNumber: 0,
+      totalEpisodes: 2,
+      watchedEpisodes: 1,
+      remainingEpisodes: 1,
+    });
+    expect(computeSeriesProgress(withSpecials).isCaughtUp).toBe(true);
+  });
 });

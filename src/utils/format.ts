@@ -11,6 +11,20 @@ export function tmdbPosterUrl(
   return `https://image.tmdb.org/t/p/${size}${posterPath.startsWith('/') ? '' : '/'}${posterPath}`;
 }
 
+export type TmdbStillSize = 'w300' | 'w780' | 'original';
+
+/** URL de um still horizontal (16:9) do TMDB. */
+export function tmdbStillUrl(
+  stillPath: string | null | undefined,
+  size: TmdbStillSize = 'w300'
+): string | null {
+  if (!stillPath) return null;
+  if (stillPath.startsWith('http://') || stillPath.startsWith('https://')) {
+    return stillPath;
+  }
+  return `https://image.tmdb.org/t/p/${size}${stillPath.startsWith('/') ? '' : '/'}${stillPath}`;
+}
+
 export function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
   return `${value.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
@@ -26,6 +40,31 @@ export function mediaTypePlural(type: MediaType): string {
 
 export function formatPercent(value: number): string {
   return `${Math.round(value)}%`;
+}
+
+/**
+ * Formata um total de minutos assistidos em pt-BR.
+ *
+ * - abaixo de 1 hora: `45 min`
+ * - abaixo de 24 horas: `12h 30min` (ou `12h` quando não há minutos)
+ * - a partir de 24 horas: `3d 14h` (ou `3d` quando não há horas)
+ */
+export function formatWatchDuration(totalMinutes: number): string {
+  if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return '0 min';
+
+  const minutes = Math.round(totalMinutes);
+  if (minutes <= 0) return '0 min';
+  if (minutes < 60) return `${minutes} min`;
+
+  const totalHours = Math.floor(minutes / 60);
+  if (totalHours < 24) {
+    const rest = minutes % 60;
+    return rest === 0 ? `${totalHours}h` : `${totalHours}h ${rest}min`;
+  }
+
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  return hours === 0 ? `${days}d` : `${days}d ${hours}h`;
 }
 
 export function initials(title: string): string {

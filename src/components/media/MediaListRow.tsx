@@ -26,6 +26,7 @@ export function MediaListRow({ item, onPress, progressLabel }: MediaListRowProps
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${item.title}, ${mediaTypeLabel(item.mediaType)}, ${statusLabel(item.status)}`}
+      accessibilityHint="Abre os detalhes do título"
       onPress={onPress}
       style={({ pressed }) => [
         styles.container,

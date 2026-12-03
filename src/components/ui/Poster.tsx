@@ -3,6 +3,7 @@ import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/ThemeProvider';
+import { useCachedImage } from '@/hooks/useCachedImage';
 import { initials, tmdbPosterUrl } from '@/utils/format';
 import { AppText } from './AppText';
 
@@ -26,9 +27,11 @@ export function Poster({
   size = 'w342',
 }: PosterProps) {
   const theme = useTheme();
-  const [failed, setFailed] = useState(false);
-  const uri = tmdbPosterUrl(posterPath, size);
-  const showImage = Boolean(uri) && !failed;
+  const remoteUri = tmdbPosterUrl(posterPath, size);
+  // Resolve a imagem pelo cache em disco (funciona offline após o 1º acesso).
+  const { uri } = useCachedImage(remoteUri);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const showImage = Boolean(uri) && failedUri !== uri;
 
   return (
     <View
@@ -51,7 +54,7 @@ export function Poster({
           source={{ uri: uri as string }}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
-          onError={() => setFailed(true)}
+          onError={() => setFailedUri(uri)}
         />
       ) : (
         <View style={styles.fallback}>

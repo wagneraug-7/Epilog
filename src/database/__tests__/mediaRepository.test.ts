@@ -206,6 +206,62 @@ describe('repositório de mídia', () => {
     expect(await getNextEpisodes(db)).toHaveLength(0);
   });
 
+  it('ignora a temporada 0 ao escolher o próximo episódio', async () => {
+    const seriesId = await createMediaItem(db, {
+      mediaType: 'series',
+      title: 'Série com especiais',
+      status: 'WATCHING',
+      seasons: [
+        {
+          seasonNumber: 0,
+          name: 'Especiais',
+          episodes: [{ episodeNumber: 1, name: 'Bastidores', airDate: '2000-01-01' }],
+        },
+        {
+          seasonNumber: 1,
+          name: 'Temporada 1',
+          episodes: [
+            { episodeNumber: 1, name: 'Piloto', airDate: '2000-02-01' },
+            { episodeNumber: 2, name: 'Segundo', airDate: '2000-02-08' },
+          ],
+        },
+      ],
+    });
+
+    const specials = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM seasons WHERE media_item_id = ? AND season_number = 0',
+      [seriesId]
+    );
+    const regular = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM seasons WHERE media_item_id = ? AND season_number = 1',
+      [seriesId]
+    );
+
+    // Especial pendente e regular pendente: o regular tem prioridade.
+    let next = await getNextEpisodes(db);
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({
+      mediaItemId: seriesId,
+      seasonNumber: 1,
+      episodeNumber: 1,
+      // Contagens oficiais ignoram especiais.
+      watchedEpisodes: 0,
+      totalEpisodes: 2,
+    });
+
+    // Assiste a temporada regular inteira, mas não o especial.
+    const regularEpisodes = await getSeasonEpisodes(db, regular!.id);
+    for (const episode of regularEpisodes) {
+      await setEpisodeWatched(db, episode.id, true);
+    }
+
+    // A série fica "em dia": o especial não vira próximo episódio.
+    expect(await getNextEpisodes(db)).toHaveLength(0);
+
+    const specialEpisodes = await getSeasonEpisodes(db, specials!.id);
+    expect(specialEpisodes[0]?.watched).toBe(false);
+  });
+
   it('carrega o título com contagem de episódios e assistidos', async () => {
     const seriesId = await createSeries(db, 'Série com progresso');
     const season = await db.getFirstAsync<{ id: number }>(

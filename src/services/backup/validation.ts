@@ -6,7 +6,13 @@ import {
   MAX_BACKUP_EPISODES,
   MAX_BACKUP_ITEMS,
 } from './types';
-import type { BackupEpisode, BackupFile, BackupMedia, BackupSeason } from './types';
+import type {
+  BackupEpisode,
+  BackupFile,
+  BackupMedia,
+  BackupSeason,
+  BackupWatchEntry,
+} from './types';
 import type { LibraryStatus, MediaType } from '@/types/models';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -111,6 +117,30 @@ function readGenres(value: unknown, path: string): string[] {
   });
 }
 
+function validateWatchHistory(
+  value: unknown,
+  path: string
+): BackupWatchEntry[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    fail(path, 'Histórico de visualizações deve ser uma lista.');
+  }
+  return value.map((entry, index) => {
+    const entryPath = `${path}[${index}]`;
+    if (!isRecord(entry)) fail(entryPath, 'Visualização inválida.');
+    const watchedAt = readString(entry, 'watchedAt', entryPath, {
+      required: true,
+    }).trim();
+    if (!watchedAt) {
+      fail(`${entryPath}.watchedAt`, 'A data da visualização não pode estar vazia.');
+    }
+    return {
+      watchedAt,
+      createdAt: readNullableString(entry, 'createdAt', entryPath),
+    };
+  });
+}
+
 function validateEpisode(value: unknown, path: string): BackupEpisode {
   if (!isRecord(value)) fail(path, 'Episódio inválido.');
   const episodeNumber = readInt(value, 'episodeNumber', path, { required: true, min: 1 });
@@ -123,8 +153,11 @@ function validateEpisode(value: unknown, path: string): BackupEpisode {
     airDate: readNullableString(value, 'airDate', path),
     runtime: readInt(value, 'runtime', path, { min: 0 }),
     stillPath: readNullableString(value, 'stillPath', path),
+    userRating: readNullableNumber(value, 'userRating', path),
+    notes: readNullableString(value, 'notes', path),
     watched: readBoolean(value, 'watched', path),
     watchedAt: readNullableString(value, 'watchedAt', path),
+    watchHistory: validateWatchHistory(value.watchHistory, `${path}.watchHistory`),
   };
 }
 
@@ -179,6 +212,7 @@ function validateMedia(value: unknown, path: string): BackupMedia {
     lastWatchedAt: readNullableString(value, 'lastWatchedAt', path),
     metadataUpdatedAt: readNullableString(value, 'metadataUpdatedAt', path),
     seasons: mediaType === 'series' ? seasons : [],
+    watchHistory: validateWatchHistory(value.watchHistory, `${path}.watchHistory`),
   };
 }
 
@@ -197,6 +231,9 @@ export function validateBackup(value: unknown): BackupFile {
   }
   if (typeof value.version !== 'number' || !Number.isInteger(value.version)) {
     fail('version', 'Versão do backup ausente ou inválida.');
+  }
+  if (value.version < 1) {
+    fail('version', 'Versão do backup inválida.');
   }
   if (value.version > BACKUP_VERSION) {
     fail(

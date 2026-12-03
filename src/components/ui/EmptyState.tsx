@@ -11,7 +11,11 @@ export interface EmptyStateProps {
   title: string;
   message: string;
   actionLabel?: string;
+  actionIcon?: keyof typeof Ionicons.glyphMap;
   onActionPress?: () => void;
+  secondaryActionLabel?: string;
+  secondaryActionIcon?: keyof typeof Ionicons.glyphMap;
+  onSecondaryActionPress?: () => void;
   compact?: boolean;
 }
 
@@ -20,7 +24,11 @@ export function EmptyState({
   title,
   message,
   actionLabel,
+  actionIcon,
   onActionPress,
+  secondaryActionLabel,
+  secondaryActionIcon,
+  onSecondaryActionPress,
   compact = false,
 }: EmptyStateProps) {
   const theme = useTheme();
@@ -47,7 +55,22 @@ export function EmptyState({
         </AppText>
       </View>
       {actionLabel && onActionPress ? (
-        <Button label={actionLabel} onPress={onActionPress} variant="secondary" size="sm" />
+        <Button
+          label={actionLabel}
+          icon={actionIcon}
+          onPress={onActionPress}
+          variant="secondary"
+          size="sm"
+        />
+      ) : null}
+      {secondaryActionLabel && onSecondaryActionPress ? (
+        <Button
+          label={secondaryActionLabel}
+          icon={secondaryActionIcon}
+          onPress={onSecondaryActionPress}
+          variant="ghost"
+          size="sm"
+        />
       ) : null}
     </View>
   );

@@ -31,6 +31,7 @@ export function MediaCard({ item, width, onPress }: MediaCardProps) {
           ? `, ${item.watchedEpisodeCount} de ${item.episodeCount} episódios assistidos`
           : ''
       }`}
+      accessibilityHint="Abre os detalhes do título"
       onPress={onPress}
       style={({ pressed }) => [{ width, opacity: pressed ? 0.82 : 1 }]}
     >

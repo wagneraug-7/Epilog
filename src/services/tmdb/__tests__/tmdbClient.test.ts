@@ -200,7 +200,7 @@ describe('cliente TMDB', () => {
     expect(details.genres).toEqual(['Ação']);
   });
 
-  it('carrega temporadas de séries, ignora especiais e tolera temporada indisponível', async () => {
+  it('carrega temporadas de séries incluindo especiais e tolera temporada indisponível', async () => {
     const fetchImpl = createFetchMock((url) => {
       if (url.pathname === '/3/tv/1396') {
         return jsonResponse({
@@ -215,9 +215,38 @@ describe('cliente TMDB', () => {
           status: 'Ended',
           number_of_seasons: 2,
           seasons: [
-            { id: 1, season_number: 0, episode_count: 3, name: 'Especiais' },
+            { id: 1, season_number: 0, episode_count: 2, name: 'Especiais' },
             { id: 2, season_number: 1, episode_count: 2, name: 'Temporada 1' },
             { id: 3, season_number: 2, episode_count: 1, name: 'Temporada 2' },
+            { id: 4, season_number: 3, episode_count: 0, name: 'Temporada vazia' },
+          ],
+        });
+      }
+      if (url.pathname === '/3/tv/1396/season/0') {
+        return jsonResponse({
+          id: 1,
+          season_number: 0,
+          name: 'Especiais',
+          overview: 'Conteúdo extra',
+          episodes: [
+            {
+              id: 5,
+              episode_number: 1,
+              name: 'Bastidores',
+              overview: '',
+              air_date: '2009-02-20',
+              runtime: 22,
+              still_path: '/special.jpg',
+            },
+            {
+              id: 6,
+              episode_number: 2,
+              name: 'Entrevista',
+              overview: '',
+              air_date: '2009-03-01',
+              runtime: 18,
+              still_path: null,
+            },
           ],
         });
       }
@@ -260,14 +289,24 @@ describe('cliente TMDB', () => {
       productionStatus: 'Ended',
       totalSeasons: 2,
     });
-    expect(bundle.seasons).toHaveLength(1);
+    // Temporada 0 vem primeiro (ordenação numérica) e a temporada vazia é ignorada.
+    expect(bundle.seasons.map((season) => season.seasonNumber)).toEqual([0, 1]);
     expect(bundle.seasons[0]?.episodes).toHaveLength(2);
     expect(bundle.seasons[0]?.episodes[0]).toMatchObject({
+      episodeNumber: 1,
+      tmdbId: 5,
+      name: 'Bastidores',
+      runtime: 22,
+      stillPath: '/special.jpg',
+    });
+    expect(bundle.seasons[1]?.episodes).toHaveLength(2);
+    expect(bundle.seasons[1]?.episodes[0]).toMatchObject({
       episodeNumber: 1,
       tmdbId: 10,
       name: 'Piloto',
       runtime: 58,
     });
+    expect(bundle.warnings).toHaveLength(1);
     expect(bundle.warnings[0]).toMatch(/temporada 2/i);
   });
 

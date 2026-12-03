@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import {
@@ -10,6 +9,7 @@ import {
   updateMediaStatus,
 } from '@/database/repositories/mediaRepository';
 import {
+  DuplicateSeasonError,
   addSeason,
   deleteSeason,
   getSeasonsWithProgress,
@@ -19,12 +19,12 @@ import {
   setSeasonWatched,
   updateSeason,
 } from '@/database/repositories/seriesRepository';
-import { isEpisodeAired, formatDate, formatShortDate } from '@/utils/date';
+import { formatDate, isEpisodeAired } from '@/utils/date';
 import {
   computeSeriesProgress,
   suggestSeriesCompletion,
 } from '@/features/series/domain/progress';
-import { productionStatusLabel, STATUS_LABELS } from '@/features/library/domain/status';
+import { STATUS_LABELS } from '@/features/library/domain/status';
 import { toGeneratedSeasonsFromBundle } from '@/features/media/domain/tmdbImport';
 import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
 import { describeTmdbError } from '@/services/tmdb/client';
@@ -32,25 +32,25 @@ import { useAsyncData, toErrorMessage } from '@/hooks/useAsyncData';
 import { bumpLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
 import { DetailScreen } from '@/components/layout/DetailScreen';
-import { Poster } from '@/components/ui/Poster';
 import { AppText } from '@/components/ui/AppText';
-import { Badge, StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
-import { IconButton } from '@/components/ui/IconButton';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { ModalSheet } from '@/components/ui/ModalSheet';
 import { StatusPicker } from '@/components/forms/StatusPicker';
 import { InfoRow } from '@/components/ui/InfoRow';
-import type { LibraryStatus } from '@/types/models';
+import { SeriesHeroHeader, SeriesHeaderActions } from '@/components/media/SeriesHeroHeader';
+import { SeriesProgressCard } from '@/components/media/SeriesProgressCard';
+import { SeasonListItem } from '@/components/media/SeasonListItem';
+import { SeasonFormSheet } from '@/components/media/SeasonFormSheet';
+import type { SeasonFormValues } from '@/components/media/SeasonFormSheet';
+import type { LibraryStatus, SeasonWithProgress } from '@/types/models';
 
 interface SeasonEditorState {
   mode: 'add' | 'edit';
   seasonId: number | null;
   name: string;
+  seasonNumber?: number;
 }
 
 export default function SeriesDetailScreen() {
@@ -95,13 +95,30 @@ export default function SeriesDetailScreen() {
   const progress = data?.progress;
   const episodes = useMemo(() => data?.episodes ?? [], [data]);
   const seasons = useMemo(() => data?.seasons ?? [], [data]);
+  /** Temporadas regulares (>= 1); a temporada 0 (especiais) não conta como oficial. */
+  const regularSeasons = useMemo(
+    () => seasons.filter((season) => season.seasonNumber > 0),
+    [seasons]
+  );
+  /** Exibição: regulares em ordem crescente e, ao final, a Temporada 0 (Especiais). */
+  const orderedSeasons = useMemo(
+    () => [
+      ...regularSeasons,
+      ...seasons.filter((season) => season.seasonNumber === 0),
+    ],
+    [regularSeasons, seasons]
+  );
   const nextSeasonNumber = useMemo(
     () => seasons.reduce((max, season) => Math.max(max, season.seasonNumber), 0) + 1,
     [seasons]
   );
 
   const airedUnwatched = useMemo(
-    () => episodes.filter((episode) => !episode.watched && isEpisodeAired(episode)).length,
+    () =>
+      episodes.filter(
+        (episode) =>
+          episode.seasonNumber > 0 && !episode.watched && isEpisodeAired(episode)
+      ).length,
     [episodes]
   );
 
@@ -186,7 +203,9 @@ export default function SeriesDetailScreen() {
         genres: bundle.media.genres,
         runtime: bundle.media.runtime,
         productionStatus: bundle.media.productionStatus,
-        totalSeasons: seasonsToApply.length || bundle.media.totalSeasons,
+        totalSeasons:
+          seasonsToApply.filter((season) => season.seasonNumber > 0).length ||
+          bundle.media.totalSeasons,
         seasons: seasonsToApply,
       });
       bumpLibraryVersion();
@@ -203,26 +222,45 @@ export default function SeriesDetailScreen() {
     }
   };
 
-  const saveSeason = async () => {
+  const openAddSeason = () => {
+    setSeasonError(null);
+    setSeasonEditor({
+      mode: 'add',
+      seasonId: null,
+      name: '',
+      seasonNumber: nextSeasonNumber,
+    });
+  };
+
+  const openEditSeason = (season: SeasonWithProgress) => {
+    setSeasonError(null);
+    setSeasonEditor({
+      mode: 'edit',
+      seasonId: season.id,
+      name: season.name ?? '',
+    });
+  };
+
+  const saveSeason = async (values: SeasonFormValues) => {
     if (!item || !seasonEditor) return;
-    const name = seasonEditor.name.trim();
-    if (!name) {
-      setSeasonError('Informe um nome para a temporada.');
-      return;
-    }
     setSeasonError(null);
     setBusy(true);
     try {
       if (seasonEditor.mode === 'add') {
-        await addSeason(db, item.id, { name });
+        await addSeason(db, item.id, {
+          seasonNumber: values.seasonNumber,
+          name: values.name,
+        });
       } else if (seasonEditor.seasonId) {
-        await updateSeason(db, seasonEditor.seasonId, { name });
+        await updateSeason(db, seasonEditor.seasonId, { name: values.name });
       }
       setSeasonEditor(null);
       bumpLibraryVersion();
       refresh();
     } catch (cause) {
-      setSeasonError(toErrorMessage(cause));
+      setSeasonError(
+        cause instanceof DuplicateSeasonError ? cause.message : toErrorMessage(cause)
+      );
     } finally {
       setBusy(false);
     }
@@ -266,21 +304,12 @@ export default function SeriesDetailScreen() {
       title={item?.title ?? 'Série'}
       headerRight={
         item ? (
-          <View style={styles.headerActions}>
-            {item.tmdbId ? (
-              <IconButton
-                icon="refresh"
-                accessibilityLabel="Atualizar metadados do TMDB"
-                onPress={refreshFromTmdb}
-                disabled={refreshingMetadata}
-              />
-            ) : null}
-            <IconButton
-              icon="trash-outline"
-              accessibilityLabel="Remover série da biblioteca"
-              onPress={() => setConfirmDelete(true)}
-            />
-          </View>
+          <SeriesHeaderActions
+            canRefreshTmdb={Boolean(item.tmdbId)}
+            refreshing={refreshingMetadata}
+            onRefreshTmdb={refreshFromTmdb}
+            onDelete={() => setConfirmDelete(true)}
+          />
         ) : undefined
       }
     >
@@ -317,149 +346,26 @@ export default function SeriesDetailScreen() {
 
         {item && item.mediaType === 'series' && progress ? (
           <>
-            <View style={styles.hero}>
-              <Poster
-                posterPath={item.posterPath}
-                title={item.title}
-                width={130}
-                height={195}
-                radius={14}
-              />
-              <View style={styles.heroText}>
-                <AppText variant="title" numberOfLines={4}>
-                  {item.title}
-                </AppText>
-                {item.originalTitle && item.originalTitle !== item.title ? (
-                  <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={2}>
-                    {item.originalTitle}
-                  </AppText>
-                ) : null}
-                <View style={styles.metaRow}>
-                  <Badge label="Série" />
-                  <AppText variant="caption" color={theme.colors.textMuted}>
-                    {item.releaseYear ?? 'Ano desconhecido'}
-                  </AppText>
-                </View>
-                {productionStatusLabel(item.productionStatus) ? (
-                  <AppText variant="caption" color={theme.colors.textMuted}>
-                    {productionStatusLabel(item.productionStatus)}
-                  </AppText>
-                ) : null}
-                <View style={styles.statusRow}>
-                  <StatusBadge status={item.status} />
-                  <Button
-                    label="Alterar"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => setStatusOpen(true)}
-                    disabled={busy}
-                  />
-                </View>
-              </View>
-            </View>
+            <SeriesHeroHeader
+              item={item}
+              busy={busy}
+              onChangeStatus={() => setStatusOpen(true)}
+            />
 
-            <View
-              style={[
-                styles.progressCard,
-                { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-              ]}
-            >
-              <View style={styles.progressHeader}>
-                <AppText variant="subtitle">Progresso</AppText>
-                <AppText variant="bodyStrong" color={theme.colors.accent}>
-                  {Math.round(progress.percent)}%
-                </AppText>
-              </View>
-              <ProgressBar
-                value={progress.percent}
-                accessibilityLabel="Progresso da série"
-              />
-              <AppText variant="caption" color={theme.colors.textMuted}>
-                {progress.watchedEpisodes} de {progress.totalEpisodes}{' '}
-                {progress.totalEpisodes === 1 ? 'episódio' : 'episódios'} ·{' '}
-                {seasons.length} {seasons.length === 1 ? 'temporada' : 'temporadas'}
-              </AppText>
-
-              {progress.totalEpisodes === 0 ? (
-                <AppText variant="caption" color={theme.colors.textMuted}>
-                  Nenhum episódio cadastrado ainda.
-                </AppText>
-              ) : nextEpisode ? (
-                <View style={styles.nextRow}>
-                  <View style={styles.nextText}>
-                    <AppText variant="bodyStrong" numberOfLines={1}>
-                      {nextEpisode.isFuture ? 'Próxima estreia' : 'Próximo episódio'} · T
-                      {nextEpisode.seasonNumber} E{nextEpisode.episodeNumber}
-                    </AppText>
-                    <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={1}>
-                      {nextEpisode.name ?? 'Sem título'}
-                      {nextEpisode.airDate
-                        ? ` · ${nextEpisode.isFuture ? 'Estreia em ' : ''}${formatShortDate(nextEpisode.airDate)}`
-                        : ''}
-                    </AppText>
-                  </View>
-                </View>
-              ) : (
-                <AppText variant="caption" color={theme.colors.textMuted}>
-                  Todos os episódios cadastrados foram assistidos.
-                </AppText>
-              )}
-
-              {airedUnwatched === 0 && progress.totalEpisodes > 0 ? (
-                <View style={[styles.badgeLine, { backgroundColor: theme.colors.successSoft }]}>
-                  <Ionicons name="checkmark-circle" size={15} color={theme.colors.success} />
-                  <AppText variant="caption" color={theme.colors.success}>
-                    Em dia com os episódios já exibidos
-                  </AppText>
-                </View>
-              ) : (
-                <AppText variant="caption" color={theme.colors.textMuted}>
-                  {airedUnwatched}{' '}
-                  {airedUnwatched === 1
-                    ? 'episódio exibido pendente'
-                    : 'episódios exibidos pendentes'}
-                </AppText>
-              )}
-
-              <View style={styles.progressActions}>
-                {nextEpisode && !nextEpisode.isFuture && nextEpisodeRecord ? (
-                  <Button
-                    label="Marcar próximo episódio"
-                    icon="checkmark"
-                    size="sm"
-                    onPress={markNext}
-                    loading={busy}
-                  />
-                ) : null}
-                {item.tmdbId ? (
-                  <Button
-                    label="Atualizar do TMDB"
-                    icon="refresh-outline"
-                    variant="secondary"
-                    size="sm"
-                    onPress={refreshFromTmdb}
-                    loading={refreshingMetadata}
-                  />
-                ) : null}
-              </View>
-            </View>
-
-            {completionSuggested ? (
-              <View style={[styles.suggestion, { backgroundColor: theme.colors.accentSoft }]}>
-                <AppText variant="bodyStrong" color={theme.colors.accent}>
-                  Você assistiu tudo desta série
-                </AppText>
-                <AppText variant="caption" color={theme.colors.textSecondary}>
-                  A produção está encerrada. Quer marcar como concluída?
-                </AppText>
-                <Button
-                  label="Marcar como concluída"
-                  size="sm"
-                  onPress={() => changeStatus('COMPLETED')}
-                  loading={busy}
-                />
-              </View>
-            ) : null}
+            <SeriesProgressCard
+              progress={progress}
+              regularSeasonCount={regularSeasons.length}
+              seasonCount={seasons.length}
+              airedUnwatched={airedUnwatched}
+              nextEpisodeRecord={nextEpisodeRecord}
+              busy={busy}
+              refreshingMetadata={refreshingMetadata}
+              canRefreshTmdb={Boolean(item.tmdbId)}
+              completionSuggested={completionSuggested}
+              onMarkNext={markNext}
+              onRefreshTmdb={refreshFromTmdb}
+              onComplete={() => void changeStatus('COMPLETED')}
+            />
 
             {actionInfo ? (
               <View style={[styles.infoBox, { backgroundColor: theme.colors.accentSoft }]}>
@@ -507,13 +413,7 @@ export default function SeriesDetailScreen() {
                     icon="add"
                     variant="ghost"
                     size="sm"
-                    onPress={() =>
-                      setSeasonEditor({
-                        mode: 'add',
-                        seasonId: null,
-                        name: `Temporada ${nextSeasonNumber}`,
-                      })
-                    }
+                    onPress={openAddSeason}
                   />
                 ) : null}
               </View>
@@ -528,102 +428,30 @@ export default function SeriesDetailScreen() {
                       : 'Atualize os metadados do TMDB para importar as temporadas.'
                   }
                   actionLabel={item.isManual ? 'Adicionar temporada' : undefined}
-                  onActionPress={
-                    item.isManual
-                      ? () =>
-                          setSeasonEditor({
-                            mode: 'add',
-                            seasonId: null,
-                            name: 'Temporada 1',
-                          })
-                      : undefined
-                  }
+                  onActionPress={item.isManual ? openAddSeason : undefined}
                   compact
                 />
               ) : (
                 <View style={styles.seasonList}>
-                  {seasons.map((season) => {
-                    const allWatched =
-                      season.episodeCount > 0 &&
-                      season.watchedEpisodeCount === season.episodeCount;
-                    const percent =
-                      season.episodeCount > 0
-                        ? (season.watchedEpisodeCount / season.episodeCount) * 100
-                        : 0;
-                    return (
-                      <View
-                        key={season.id}
-                        style={[
-                          styles.seasonCard,
-                          {
-                            backgroundColor: theme.colors.surface,
-                            borderColor: theme.colors.border,
+                  {orderedSeasons.map((season) => (
+                    <SeasonListItem
+                      key={season.id}
+                      season={season}
+                      isManual={item.isManual}
+                      busy={busy}
+                      onOpen={() =>
+                        router.push({
+                          pathname: '/series/[id]/season/[seasonId]',
+                          params: {
+                            id: String(item.id),
+                            seasonId: String(season.id),
                           },
-                        ]}
-                      >
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Abrir ${season.name ?? `temporada ${season.seasonNumber}`}`}
-                          onPress={() =>
-                            router.push({
-                              pathname: '/series/[id]/season/[seasonId]',
-                              params: {
-                                id: String(item.id),
-                                seasonId: String(season.id),
-                              },
-                            })
-                          }
-                          style={({ pressed }) => [styles.seasonTop, { opacity: pressed ? 0.75 : 1 }]}
-                        >
-                          <View style={styles.seasonText}>
-                            <AppText variant="bodyStrong" numberOfLines={1}>
-                              {season.name ?? `Temporada ${season.seasonNumber}`}
-                            </AppText>
-                            <AppText variant="caption" color={theme.colors.textMuted}>
-                              {season.watchedEpisodeCount} de {season.episodeCount}{' '}
-                              {season.episodeCount === 1 ? 'episódio' : 'episódios'}
-                            </AppText>
-                          </View>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={16}
-                            color={theme.colors.textMuted}
-                          />
-                        </Pressable>
-                        <ProgressBar
-                          value={percent}
-                          height={4}
-                          color={allWatched ? theme.colors.success : theme.colors.accent}
-                          accessibilityLabel={`Progresso de ${season.name ?? `temporada ${season.seasonNumber}`}`}
-                        />
-                        <View style={styles.seasonActions}>
-                          <Button
-                            label={allWatched ? 'Desmarcar temporada' : 'Marcar temporada'}
-                            icon={allWatched ? 'close-circle-outline' : 'checkmark-done'}
-                            variant="secondary"
-                            size="sm"
-                            onPress={() => toggleSeason(season.id, !allWatched)}
-                            disabled={busy || season.episodeCount === 0}
-                          />
-                          {item.isManual ? (
-                            <Button
-                              label="Editar"
-                              icon="pencil-outline"
-                              variant="ghost"
-                              size="sm"
-                              onPress={() =>
-                                setSeasonEditor({
-                                  mode: 'edit',
-                                  seasonId: season.id,
-                                  name: season.name ?? `Temporada ${season.seasonNumber}`,
-                                })
-                              }
-                            />
-                          ) : null}
-                        </View>
-                      </View>
-                    );
-                  })}
+                        })
+                      }
+                      onToggleWatched={(watched) => toggleSeason(season.id, watched)}
+                      onEdit={() => openEditSeason(season)}
+                    />
+                  ))}
                 </View>
               )}
             </View>
@@ -656,67 +484,31 @@ export default function SeriesDetailScreen() {
         }}
       />
 
-      <ModalSheet
-        visible={seasonEditor !== null}
-        title={seasonEditor?.mode === 'add' ? 'Adicionar temporada' : 'Editar temporada'}
-        onClose={() => {
-          if (busy) return;
-          setSeasonEditor(null);
-          setSeasonError(null);
-        }}
-        footer={
-          <View style={styles.modalFooter}>
-            {seasonEditor?.mode === 'add' ? (
-              <Button
-                label="Adicionar temporada"
-                icon="add"
-                onPress={saveSeason}
-                loading={busy}
-                fullWidth
-              />
-            ) : (
-              <>
-                <Button
-                  label="Salvar alterações"
-                  icon="save-outline"
-                  onPress={saveSeason}
-                  loading={busy}
-                  fullWidth
-                />
-                <Button
-                  label="Excluir temporada"
-                  icon="trash-outline"
-                  variant="danger"
-                  size="sm"
-                  onPress={() => {
-                    if (!seasonEditor?.seasonId) return;
-                    setConfirmDeleteSeason(seasonEditor.seasonId);
-                    setSeasonEditor(null);
-                  }}
-                  fullWidth
-                />
-              </>
-            )}
-          </View>
-        }
-      >
-        <Input
-          label="Nome da temporada"
-          required
-          value={seasonEditor?.name ?? ''}
-          onChangeText={(name) =>
-            setSeasonEditor((current) => (current ? { ...current, name } : current))
-          }
-          placeholder="Ex.: Temporada 2"
+      {seasonEditor ? (
+        <SeasonFormSheet
+          key={`${seasonEditor.mode}:${seasonEditor.seasonId ?? 'new'}`}
+          mode={seasonEditor.mode}
+          initialName={seasonEditor.name}
+          initialSeasonNumber={seasonEditor.seasonNumber}
+          busy={busy}
           error={seasonError}
+          onSubmit={saveSeason}
+          onClose={() => {
+            setSeasonEditor(null);
+            setSeasonError(null);
+          }}
+          onInputChange={() => setSeasonError(null)}
+          onRequestDelete={
+            seasonEditor.mode === 'edit'
+              ? () => {
+                  if (!seasonEditor.seasonId) return;
+                  setConfirmDeleteSeason(seasonEditor.seasonId);
+                  setSeasonEditor(null);
+                }
+              : undefined
+          }
         />
-        {seasonEditor?.mode === 'add' ? (
-          <AppText variant="caption" color={theme.colors.textMuted}>
-            Depois de criar a temporada, adicione episódios na tela dela. Você também pode usar
-            temporada 0 para especiais.
-          </AppText>
-        ) : null}
-      </ModalSheet>
+      ) : null}
 
       <ConfirmDialog
         visible={confirmDelete}
@@ -763,72 +555,6 @@ const styles = StyleSheet.create({
   errorWrapper: {
     gap: 12,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  hero: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  heroText: {
-    flex: 1,
-    gap: 6,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    flexWrap: 'wrap',
-  },
-  progressCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-    gap: 8,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  nextRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
-  },
-  nextText: {
-    flex: 1,
-    gap: 2,
-  },
-  progressActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  badgeLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  suggestion: {
-    borderRadius: 14,
-    padding: 14,
-    gap: 6,
-    alignItems: 'flex-start',
-  },
   infoBox: {
     borderRadius: 12,
     padding: 12,
@@ -852,33 +578,10 @@ const styles = StyleSheet.create({
   seasonList: {
     gap: 10,
   },
-  seasonCard: {
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    gap: 8,
-  },
-  seasonTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  seasonText: {
-    flex: 1,
-    gap: 2,
-  },
-  seasonActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
   infoCard: {
     borderWidth: 1,
     borderRadius: 14,
     padding: 14,
     gap: 10,
-  },
-  modalFooter: {
-    gap: 8,
   },
 });

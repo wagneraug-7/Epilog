@@ -1,10 +1,16 @@
 import type { LibraryStatus, MediaType } from '@/types/models';
 
 export const BACKUP_FORMAT = 'epilog-backup';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 3;
 export const BACKUP_APP = 'Epilog';
 export const MAX_BACKUP_ITEMS = 20_000;
 export const MAX_BACKUP_EPISODES = 100_000;
+
+/** Uma visualização dentro do histórico de um filme ou episódio. */
+export interface BackupWatchEntry {
+  watchedAt: string;
+  createdAt?: string | null;
+}
 
 export interface BackupEpisode {
   episodeNumber: number;
@@ -14,8 +20,11 @@ export interface BackupEpisode {
   airDate: string | null;
   runtime: number | null;
   stillPath: string | null;
+  userRating: number | null;
+  notes: string | null;
   watched: boolean;
   watchedAt: string | null;
+  watchHistory?: BackupWatchEntry[];
 }
 
 export interface BackupSeason {
@@ -48,6 +57,8 @@ export interface BackupMedia {
   lastWatchedAt: string | null;
   metadataUpdatedAt: string | null;
   seasons: BackupSeason[];
+  /** Histórico de visualizações de filmes (v3+). */
+  watchHistory?: BackupWatchEntry[];
 }
 
 export interface BackupFile {

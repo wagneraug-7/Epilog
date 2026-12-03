@@ -2,6 +2,7 @@ import type { SqlExecutor } from '../executor';
 import type { MediaProgressRow, MediaRow } from '../rows';
 import { mapMediaRow, mapMediaWithProgressRow } from '../rows';
 import { insertSeasons } from './seriesRepository';
+import { appendMovieWatchEntryTx } from './watchHistoryRepository';
 import { normalizeTitle } from '@/utils/format';
 import { nowIso, todayIsoDate } from '@/utils/date';
 import type {
@@ -19,11 +20,11 @@ const MEDIA_WITH_PROGRESS_SELECT = `
          (SELECT COUNT(*)
             FROM episodes e
             JOIN seasons s ON s.id = e.season_id
-           WHERE s.media_item_id = m.id) AS episode_count,
+           WHERE s.media_item_id = m.id AND s.season_number > 0) AS episode_count,
          (SELECT COUNT(*)
             FROM episodes e
             JOIN seasons s ON s.id = e.season_id
-           WHERE s.media_item_id = m.id AND e.watched = 1) AS watched_episode_count
+           WHERE s.media_item_id = m.id AND s.season_number > 0 AND e.watched = 1) AS watched_episode_count
     FROM media_items m
 `;
 
@@ -240,19 +241,36 @@ export async function updateMediaStatus(
   const completedAt =
     status === 'COMPLETED' ? (options.completedAt ?? timestamp) : null;
 
-  await db.runAsync(
-    `UPDATE media_items
-        SET status = ?,
-            completed_at = ?,
-            last_watched_at = CASE
-              WHEN media_type = 'movie' THEN ?
-              ELSE last_watched_at
-            END,
-            last_activity_at = ?,
-            updated_at = ?
-      WHERE id = ?`,
-    [status, completedAt, completedAt, timestamp, timestamp, id]
-  );
+  await db.withTransactionAsync(async () => {
+    const previous = await db.getFirstAsync<{ media_type: string; status: string }>(
+      'SELECT media_type, status FROM media_items WHERE id = ?',
+      [id]
+    );
+
+    await db.runAsync(
+      `UPDATE media_items
+          SET status = ?,
+              completed_at = ?,
+              last_watched_at = CASE
+                WHEN media_type = 'movie' THEN ?
+                ELSE last_watched_at
+              END,
+              last_activity_at = ?,
+              updated_at = ?
+        WHERE id = ?`,
+      [status, completedAt, completedAt, timestamp, timestamp, id]
+    );
+
+    // Primeira conclusão de um filme vira uma visualização no histórico.
+    if (
+      completedAt &&
+      status === 'COMPLETED' &&
+      previous?.media_type === 'movie' &&
+      previous.status !== 'COMPLETED'
+    ) {
+      await appendMovieWatchEntryTx(db, id, completedAt);
+    }
+  });
 }
 
 export async function setCompletedAt(
@@ -305,6 +323,10 @@ export async function getRecentlyWatched(
 /**
  * Próximo episódio já exibido de cada série em andamento. Séries com todos os
  * episódios exibidos assistidos não aparecem nesta lista (estão "Em dia").
+ *
+ * Temporada 0 (especiais) nunca é escolhida: a lista considera apenas
+ * episódios de temporadas regulares (`season_number > 0`), para não competir
+ * com o fluxo principal da série.
  */
 export async function getNextEpisodes(
   db: SqlExecutor,
@@ -339,6 +361,7 @@ export async function getNextEpisodes(
          JOIN seasons s ON s.id = e.season_id
          JOIN media_items m ON m.id = s.media_item_id
         WHERE e.watched = 0
+          AND s.season_number > 0
           AND m.media_type = 'series'
           AND m.status IN (${statusPlaceholders})
           AND (e.air_date IS NULL OR substr(e.air_date, 1, 10) <= ?)
@@ -354,11 +377,14 @@ export async function getNextEpisodes(
             (SELECT COUNT(*)
                FROM episodes e2
                JOIN seasons s2 ON s2.id = e2.season_id
-              WHERE s2.media_item_id = u.media_item_id AND e2.watched = 1) AS watched_episodes,
+              WHERE s2.media_item_id = u.media_item_id
+                AND s2.season_number > 0
+                AND e2.watched = 1) AS watched_episodes,
             (SELECT COUNT(*)
                FROM episodes e3
                JOIN seasons s3 ON s3.id = e3.season_id
-              WHERE s3.media_item_id = u.media_item_id) AS total_episodes
+              WHERE s3.media_item_id = u.media_item_id
+                AND s3.season_number > 0) AS total_episodes
        FROM unwatched u
        JOIN media_items m ON m.id = u.media_item_id
       WHERE u.rn = 1

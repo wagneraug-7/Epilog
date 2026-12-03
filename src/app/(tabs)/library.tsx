@@ -7,6 +7,7 @@ import {
   getLibraryCounts,
   listMediaWithProgress,
 } from '@/database/repositories/mediaRepository';
+import { getLibraryStats } from '@/database/repositories/statsRepository';
 import { LIBRARY_TABS } from '@/features/library/domain/status';
 import type { LibraryTabKey } from '@/features/library/domain/status';
 import { useAsyncData, useRefreshControl } from '@/hooks/useAsyncData';
@@ -21,6 +22,7 @@ import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { RowSkeleton } from '@/components/ui/Skeleton';
 import { MediaListRow } from '@/components/media/MediaListRow';
+import { StatsOverviewCard } from '@/components/media/StatsOverviewCard';
 import type { LibraryStatus, MediaFilter } from '@/types/models';
 
 function isTabKey(value: string | undefined): value is LibraryTabKey {
@@ -93,18 +95,23 @@ export default function LibraryScreen() {
 
   const { data, loading, error, refresh } = useAsyncData(
     async () => {
-      const [items, counts] = await Promise.all([
+      const [items, counts, stats] = await Promise.all([
         listMediaWithProgress(db, { ...filterForTab(tab), search }),
         getLibraryCounts(db),
+        getLibraryStats(db),
       ]);
-      return { items, counts };
+      return { items, counts, stats };
     },
     [db, tab, search]
   );
 
   const isInitialLoading = loading && data === null;
-  const isLibraryEmpty = data?.counts.total === 0 && !search.trim();
-  const isFilteredEmpty = data !== null && data.items.length === 0 && !isLibraryEmpty;
+  const trimmedSearch = search.trim();
+  const isLibraryEmpty = data?.counts.total === 0;
+  const isSearchEmpty =
+    !isLibraryEmpty && data !== null && data.items.length === 0 && trimmedSearch.length > 0;
+  const isFilterEmpty = !isLibraryEmpty && !isSearchEmpty && data !== null && data.items.length === 0;
+  const activeTabLabel = LIBRARY_TABS.find((option) => option.key === tab)?.label ?? 'Todos';
   const refreshControl = useRefreshControl(loading && data !== null, refresh);
 
   const openItem = (id: number, mediaType: 'movie' | 'series') => {
@@ -161,17 +168,28 @@ export default function LibraryScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chips}
             >
-              {LIBRARY_TABS.map((option) => (
-                <Chip
-                  key={option.key}
-                  label={option.label}
-                  selected={tab === option.key}
-                  count={countForTab(option.key, data?.counts ?? null)}
-                  onPress={() => setTab(option.key)}
-                  accessibilityLabel={`Filtrar por ${option.label}`}
-                />
-              ))}
+              {LIBRARY_TABS.map((option) => {
+                const count = countForTab(option.key, data?.counts ?? null);
+                return (
+                  <Chip
+                    key={option.key}
+                    label={option.label}
+                    selected={tab === option.key}
+                    count={count}
+                    onPress={() => setTab(option.key)}
+                    accessibilityLabel={`Filtrar por ${option.label}${
+                      count !== undefined
+                        ? `, ${count} ${count === 1 ? 'título' : 'títulos'}`
+                        : ''
+                    }`}
+                  />
+                );
+              })}
             </ScrollView>
+
+            {data && data.stats.totalTitles > 0 ? (
+              <StatsOverviewCard stats={data.stats} />
+            ) : null}
 
             {error ? (
               <View style={styles.errorWrapper}>
@@ -180,7 +198,12 @@ export default function LibraryScreen() {
             ) : null}
 
             {isInitialLoading ? (
-              <View style={styles.skeletons}>
+              <View
+                style={styles.skeletons}
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel="Carregando a biblioteca"
+              >
                 <RowSkeleton />
                 <RowSkeleton />
                 <RowSkeleton />
@@ -195,38 +218,53 @@ export default function LibraryScreen() {
               title="Nenhum título por enquanto"
               message="Pesquise no TMDB ou cadastre um filme ou série manualmente para começar sua coleção."
               actionLabel="Pesquisar no TMDB"
+              actionIcon="search"
               onActionPress={() => router.push('/search')}
+              secondaryActionLabel="Cadastrar manualmente"
+              secondaryActionIcon="create-outline"
+              onSecondaryActionPress={() => router.push('/add')}
             />
-          ) : isFilteredEmpty ? (
+          ) : isSearchEmpty ? (
+            <EmptyState
+              icon="search-outline"
+              title="Nenhum título encontrado"
+              message={`Nenhum título da sua biblioteca corresponde a “${trimmedSearch}”.`}
+              actionLabel="Limpar busca"
+              actionIcon="close-circle-outline"
+              onActionPress={() => setSearch('')}
+              secondaryActionLabel="Pesquisar no TMDB"
+              secondaryActionIcon="search"
+              onSecondaryActionPress={() => router.push('/search')}
+            />
+          ) : isFilterEmpty ? (
             <EmptyState
               icon="funnel-outline"
-              title="Nada por aqui"
-              message={
-                search.trim()
-                  ? `Nenhum título corresponde a “${search.trim()}” neste filtro.`
-                  : 'Nenhum título neste filtro ainda.'
-              }
-              actionLabel="Limpar filtros"
-              onActionPress={() => {
-                setTab('all');
-                setSearch('');
-              }}
+              title={`Nada em “${activeTabLabel}”`}
+              message="Você ainda não tem títulos neste filtro. Troque de filtro ou adicione algo novo."
+              actionLabel="Ver toda a biblioteca"
+              actionIcon="albums-outline"
+              onActionPress={() => setTab('all')}
+              secondaryActionLabel="Pesquisar no TMDB"
+              secondaryActionIcon="search"
+              onSecondaryActionPress={() => router.push('/search')}
             />
           ) : undefined
         }
         ListFooterComponent={
-          <View style={styles.footer}>
-            <Button
-              label="Cadastrar título manualmente"
-              icon="create-outline"
-              variant="ghost"
-              size="sm"
-              onPress={() => router.push('/add')}
-            />
-            <AppText variant="caption" color={theme.colors.textMuted} align="center">
-              Todos os dados ficam apenas neste dispositivo.
-            </AppText>
-          </View>
+          data && data.items.length > 0 ? (
+            <View style={styles.footer}>
+              <Button
+                label="Cadastrar título manualmente"
+                icon="create-outline"
+                variant="ghost"
+                size="sm"
+                onPress={() => router.push('/add')}
+              />
+              <AppText variant="caption" color={theme.colors.textMuted} align="center">
+                Todos os dados ficam apenas neste dispositivo.
+              </AppText>
+            </View>
+          ) : undefined
         }
         renderItem={({ item }) => (
           <MediaListRow item={item} onPress={() => openItem(item.id, item.mediaType)} />

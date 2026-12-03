@@ -26,13 +26,15 @@ export interface NextEpisode {
 }
 
 export interface SeriesProgress {
+  /** Totais de temporadas regulares (>= 1). Especiais (temporada 0) não entram. */
   totalEpisodes: number;
   watchedEpisodes: number;
   remainingEpisodes: number;
   percent: number;
+  /** Progresso por temporada regular; use `getSeasonProgress(episodes, 0)` para especiais. */
   seasons: SeasonProgress[];
   nextEpisode: NextEpisode | null;
-  /** Todos os episódios conhecidos foram assistidos. Não significa "concluída". */
+  /** Todos os episódios regulares conhecidos foram assistidos. Não significa "concluída". */
   isCaughtUp: boolean;
 }
 
@@ -66,25 +68,32 @@ export function getSeasonProgress(
  *
  * Regra importante: estar "em dia" (todos os episódios exibidos assistidos)
  * não conclui a série automaticamente. O status pessoal é sempre do usuário.
+ *
+ * Temporada 0 (especiais) é acompanhada à parte: `getSeasonProgress(episodes, 0)`
+ * calcula o progresso dela, mas os especiais **não** entram no total, no
+ * percentual, no "próximo episódio" nem em `isCaughtUp` — eles nunca são
+ * exigidos para considerar a série em dia ou sugerir conclusão.
  */
 export function computeSeriesProgress(
   episodes: ProgressEpisodeInput[],
   options: { today?: string } = {}
 ): SeriesProgress {
   const sorted = [...episodes].sort(compareEpisodes);
-  const totalEpisodes = sorted.length;
-  const watchedEpisodes = sorted.filter((episode) => episode.watched).length;
+  // Somente temporadas regulares (>= 1) contam para o progresso oficial.
+  const regular = sorted.filter((episode) => episode.seasonNumber > 0);
+  const totalEpisodes = regular.length;
+  const watchedEpisodes = regular.filter((episode) => episode.watched).length;
   const remainingEpisodes = Math.max(0, totalEpisodes - watchedEpisodes);
 
   const seasonNumbers = Array.from(
-    new Set(sorted.filter((episode) => episode.seasonNumber > 0).map((e) => e.seasonNumber))
+    new Set(regular.map((episode) => episode.seasonNumber))
   ).sort((a, b) => a - b);
 
   const seasons = seasonNumbers.map((seasonNumber) =>
-    getSeasonProgress(sorted, seasonNumber)
+    getSeasonProgress(regular, seasonNumber)
   );
 
-  const unwatched = sorted.filter((episode) => !episode.watched);
+  const unwatched = regular.filter((episode) => !episode.watched);
   const nextAired = unwatched.find(
     (episode) => episode.airDate == null || isEpisodeAired(episode, options.today)
   );

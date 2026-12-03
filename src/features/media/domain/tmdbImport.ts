@@ -26,14 +26,18 @@ export function createInputFromTmdbMovie(
 }
 
 /**
- * Converte as temporadas de um pacote do TMDB no formato local, descartando
- * temporadas especiais (número 0).
+ * Converte as temporadas de um pacote do TMDB no formato local.
+ *
+ * A temporada 0 (especiais) é preservada quando veio do TMDB e fica ordenada
+ * numericamente antes das temporadas regulares — mesma ordem usada por
+ * `getSeasonsWithProgress` na interface.
  */
 export function toGeneratedSeasonsFromBundle(
   bundle: TmdbSeriesBundle
 ): GeneratedSeason[] {
-  return bundle.seasons
-    .filter((season) => season.seasonNumber > 0)
+  return [...bundle.seasons]
+    .filter((season) => season.seasonNumber >= 0)
+    .sort((a, b) => a.seasonNumber - b.seasonNumber)
     .map((season) => ({
       seasonNumber: season.seasonNumber,
       tmdbId: season.tmdbId,
@@ -55,13 +59,16 @@ export function toGeneratedSeasonsFromBundle(
 
 /**
  * Converte um pacote de série (detalhes + temporadas) no formato de criação local.
- * Temporadas especiais (número 0) já são descartadas pelo cliente TMDB.
+ *
+ * `totalSeasons` conta apenas temporadas regulares (>= 1), como o TMDB faz:
+ * especiais não distorcem a contagem oficial da série.
  */
 export function createInputFromTmdbSeries(
   bundle: TmdbSeriesBundle,
   status: LibraryStatus
 ): CreateMediaInput {
   const seasons = toGeneratedSeasonsFromBundle(bundle);
+  const regularSeasonCount = seasons.filter((season) => season.seasonNumber > 0).length;
   return {
     tmdbId: bundle.media.tmdbId,
     mediaType: 'series',
@@ -74,7 +81,7 @@ export function createInputFromTmdbSeries(
     runtime: bundle.media.runtime,
     status,
     productionStatus: bundle.media.productionStatus,
-    totalSeasons: seasons.length || bundle.media.totalSeasons,
+    totalSeasons: regularSeasonCount || bundle.media.totalSeasons,
     isManual: false,
     metadataUpdatedAt: nowIso(),
     seasons,

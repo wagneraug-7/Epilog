@@ -12,6 +12,7 @@ import {
 } from '@/database/repositories/mediaRepository';
 import {
   DuplicateEpisodeError,
+  DuplicateSeasonError,
   addEpisode,
   addSeason,
   deleteEpisode,
@@ -28,7 +29,8 @@ import {
   updateEpisode,
   updateSeason,
 } from '@/database/repositories/seriesRepository';
-import { createMigratedDatabase } from './support/nodeDatabase';
+import { getUserVersion, LATEST_DB_VERSION, MIGRATIONS, migrate } from '@/database/migrations';
+import { createMigratedDatabase, createNodeDatabase } from './support/nodeDatabase';
 import type { NodeTestDatabase } from './support/nodeDatabase';
 import type { GeneratedSeason } from '@/types/models';
 
@@ -303,6 +305,90 @@ describe('repositório de séries', () => {
     expect((await getSeasonsWithProgress(db, mediaId)).length).toBe(1);
   });
 
+  it('cria a temporada 0 (especiais) e bloqueia temporadas duplicadas', async () => {
+    const mediaId = await createSeries(db);
+    expect((await getMediaItem(db, mediaId))?.totalSeasons).toBe(2);
+
+    const specialsId = await addSeason(db, mediaId, { seasonNumber: 0 });
+    const specials = await getSeasonById(db, specialsId);
+    expect(specials).toMatchObject({ seasonNumber: 0, name: 'Especiais' });
+
+    const seasons = await getSeasonsWithProgress(db, mediaId);
+    expect(seasons.map((season) => season.seasonNumber)).toEqual([0, 1, 2]);
+    // Temporada 0 não entra na contagem oficial de temporadas.
+    expect((await getMediaItem(db, mediaId))?.totalSeasons).toBe(2);
+
+    await expect(addSeason(db, mediaId, { seasonNumber: 0 })).rejects.toBeInstanceOf(
+      DuplicateSeasonError
+    );
+    await expect(addSeason(db, mediaId, { seasonNumber: 1 })).rejects.toBeInstanceOf(
+      DuplicateSeasonError
+    );
+    expect(await getSeasonsWithProgress(db, mediaId)).toHaveLength(3);
+  });
+
+  it('importa especiais pelo refresh e preserva o histórico da temporada 0', async () => {
+    const mediaId = await createSeries(db, [SEASON_ONE]);
+
+    await refreshSeriesMetadata(db, mediaId, {
+      seasons: [
+        {
+          seasonNumber: 0,
+          name: 'Especiais',
+          episodes: [
+            { episodeNumber: 1, name: 'Bastidores' },
+            { episodeNumber: 2, name: 'Entrevista' },
+          ],
+        },
+        SEASON_ONE,
+      ],
+    });
+
+    let specials = (await getSeriesEpisodes(db, mediaId)).filter(
+      (episode) => episode.seasonNumber === 0
+    );
+    expect(specials).toHaveLength(2);
+    expect((await getMediaItem(db, mediaId))?.totalSeasons).toBe(1);
+
+    // Especial assistido não é removido quando some da fonte.
+    await setEpisodeWatched(db, specials[0]!.id, true);
+    await refreshSeriesMetadata(db, mediaId, { seasons: [SEASON_ONE] });
+
+    // Temporada 0 ausente na fonte, mas com episódio assistido, é mantida
+    // intacta (o refresh não mexe em temporadas legadas preservadas).
+    specials = (await getSeriesEpisodes(db, mediaId)).filter(
+      (episode) => episode.seasonNumber === 0
+    );
+    expect(specials).toHaveLength(2);
+    expect(specials.find((episode) => episode.episodeNumber === 1)?.watched).toBe(true);
+    expect((await getMediaItem(db, mediaId))?.totalSeasons).toBe(1);
+  });
+
+  it('não marca especiais ao usar "marcar anteriores"', async () => {
+    const mediaId = await createSeries(db, [SEASON_ONE]);
+    await refreshSeriesMetadata(db, mediaId, {
+      seasons: [
+        {
+          seasonNumber: 0,
+          episodes: [{ episodeNumber: 1, name: 'Bastidores' }],
+        },
+        SEASON_ONE,
+      ],
+    });
+
+    await setPreviousEpisodesWatched(db, mediaId, 1, 3, true);
+
+    const all = await getSeriesEpisodes(db, mediaId);
+    expect(all.filter((episode) => episode.seasonNumber === 0).every((episode) => !episode.watched)).toBe(
+      true
+    );
+    expect(
+      all
+        .filter((episode) => episode.seasonNumber === 1 && episode.episodeNumber < 3)
+        .every((episode) => episode.watched)
+    ).toBe(true);
+  });
+
   it('remove temporadas e episódios em cascata ao excluir a série', async () => {
     const mediaId = await createSeries(db);
     await deleteMediaItem(db, mediaId);
@@ -340,6 +426,163 @@ describe('repositório de séries', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it('aplica as migrações v2 e v3 com as colunas e tabela esperadas', async () => {
+    expect(LATEST_DB_VERSION).toBe(3);
+    expect(await getUserVersion(db)).toBe(3);
+
+    const columns = await db.getAllAsync<{ name: string; type: string }>(
+      'PRAGMA table_info(episodes)'
+    );
+    const byName = new Map(columns.map((column) => [column.name, column.type]));
+
+    expect(byName.get('user_rating')).toBe('REAL');
+    expect(byName.get('notes')).toBe('TEXT');
+
+    const watchColumns = await db.getAllAsync<{ name: string; type: string }>(
+      'PRAGMA table_info(watch_history)'
+    );
+    expect(watchColumns.map((column) => column.name)).toEqual([
+      'id',
+      'media_item_id',
+      'episode_id',
+      'watched_at',
+      'created_at',
+    ]);
+  });
+
+  it('atualiza um banco v1 existente sem perder episódios', async () => {
+    const legacy = createNodeDatabase();
+    try {
+      await legacy.execAsync(MIGRATIONS[0]!.statements);
+      await legacy.execAsync('PRAGMA user_version = 1');
+
+      const timestamp = '2020-01-01T00:00:00.000Z';
+      const media = await legacy.runAsync(
+        `INSERT INTO media_items (media_type, title, date_added, last_activity_at, created_at, updated_at)
+         VALUES ('series', 'Série legada', ?, ?, ?, ?)`,
+        [timestamp, timestamp, timestamp, timestamp]
+      );
+      const season = await legacy.runAsync(
+        'INSERT INTO seasons (media_item_id, season_number) VALUES (?, 1)',
+        [media.lastInsertRowId]
+      );
+      await legacy.runAsync(
+        'INSERT INTO episodes (season_id, episode_number, name) VALUES (?, 1, ?)',
+        [season.lastInsertRowId, 'Episódio legado']
+      );
+
+      expect(await migrate(legacy)).toBe(3);
+
+      const episode = await legacy.getFirstAsync<{
+        name: string;
+        user_rating: number | null;
+        notes: string | null;
+      }>('SELECT name, user_rating, notes FROM episodes');
+
+      expect(episode).toEqual({
+        name: 'Episódio legado',
+        user_rating: null,
+        notes: null,
+      });
+      expect(await getUserVersion(legacy)).toBe(3);
+    } finally {
+      legacy.close();
+    }
+  });
+
+  it('grava, lê e limpa avaliação e anotações de episódios', async () => {
+    const mediaId = await createSeries(db);
+    const [season] = await getSeasonsWithProgress(db, mediaId);
+    const [episode] = await getSeasonEpisodes(db, season!.id);
+
+    await updateEpisode(db, episode!.id, {
+      userRating: 4.5,
+      notes: 'Melhor episódio da temporada.',
+      runtime: 55,
+      overview: 'Sinopse revisada.',
+    });
+
+    const updated = await getEpisodeById(db, episode!.id);
+    expect(updated).toMatchObject({
+      userRating: 4.5,
+      notes: 'Melhor episódio da temporada.',
+      runtime: 55,
+      overview: 'Sinopse revisada.',
+    });
+
+    await updateEpisode(db, episode!.id, { userRating: null, notes: null });
+    const cleared = await getEpisodeById(db, episode!.id);
+    expect(cleared?.userRating).toBeNull();
+    expect(cleared?.notes).toBeNull();
+  });
+
+  it('permite enriquecer episódio de série manual', async () => {
+    const mediaId = await createMediaItem(db, {
+      mediaType: 'series',
+      title: 'Série manual enriquecida',
+      status: 'WATCHING',
+      isManual: true,
+      seasons: [SEASON_ONE],
+    });
+    const [season] = await getSeasonsWithProgress(db, mediaId);
+    const [episode] = await getSeasonEpisodes(db, season!.id);
+
+    await updateEpisode(db, episode!.id, { userRating: 3.5, notes: 'Revisitar depois' });
+
+    const updated = await getEpisodeById(db, episode!.id);
+    expect(updated?.userRating).toBe(3.5);
+    expect(updated?.notes).toBe('Revisitar depois');
+  });
+
+  it('preserva avaliação e anotações ao atualizar metadados do TMDB', async () => {
+    const mediaId = await createSeries(db);
+    const [seasonOne] = await getSeasonsWithProgress(db, mediaId);
+    const episodes = await getSeasonEpisodes(db, seasonOne!.id);
+
+    await updateEpisode(db, episodes[0]!.id, {
+      userRating: 5,
+      notes: 'Favorito pessoal',
+    });
+    await updateEpisode(db, episodes[1]!.id, { notes: 'Anotação sem assistir' });
+
+    const seasonTwoEpisode = (await getSeriesEpisodes(db, mediaId)).find(
+      (episode) => episode.seasonNumber === 2 && episode.episodeNumber === 1
+    );
+    expect(seasonTwoEpisode).toBeDefined();
+    await updateEpisode(db, seasonTwoEpisode!.id, { userRating: 3 });
+
+    await refreshSeriesMetadata(db, mediaId, {
+      seasons: [
+        {
+          seasonNumber: 1,
+          name: 'Temporada 1 (nova)',
+          episodes: [
+            { episodeNumber: 1, name: 'Piloto (novo)' },
+            { episodeNumber: 3, name: 'Terceiro' },
+          ],
+        },
+      ],
+    });
+
+    const after = await getSeriesEpisodes(db, mediaId);
+    const seasonOneAfter = after.filter((episode) => episode.seasonNumber === 1);
+    const episodeOne = seasonOneAfter.find((episode) => episode.episodeNumber === 1);
+    const episodeTwo = seasonOneAfter.find((episode) => episode.episodeNumber === 2);
+
+    expect(episodeOne?.name).toBe('Piloto (novo)');
+    expect(episodeOne?.userRating).toBe(5);
+    expect(episodeOne?.notes).toBe('Favorito pessoal');
+
+    // Episódio removido da fonte, mas com anotação pessoal, não é excluído.
+    expect(episodeTwo?.notes).toBe('Anotação sem assistir');
+
+    // Temporada ausente na fonte, sem episódios assistidos, mas com avaliação.
+    const seasonTwoAfter = after.filter((episode) => episode.seasonNumber === 2);
+    expect(seasonTwoAfter).toHaveLength(3);
+    expect(seasonTwoAfter[0]?.userRating).toBe(3);
+    expect((await getSeasonsWithProgress(db, mediaId)).map((s) => s.seasonNumber)).toEqual([1, 2]);
   });
 });
 

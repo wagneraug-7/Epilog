@@ -7,9 +7,9 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 ```json
 {
   "format": "epilog-backup",
-  "version": 1,
+  "version": 3,
   "app": "Epilog",
-  "appVersion": "1.0.0",
+  "appVersion": "1.1.0",
   "exportedAt": "2026-12-01T12:00:00.000Z",
   "items": [
     {
@@ -48,8 +48,20 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
               "airDate": "2011-04-17",
               "runtime": 62,
               "stillPath": "/…jpg",
+              "userRating": 4.5,
+              "notes": "Revi este episódio com a família.",
               "watched": true,
-              "watchedAt": "2026-11-21T20:10:00.000Z"
+              "watchedAt": "2026-11-21T20:10:00.000Z",
+              "watchHistory": [
+                {
+                  "watchedAt": "2026-11-21T20:10:00.000Z",
+                  "createdAt": "2026-11-21T20:10:00.000Z"
+                },
+                {
+                  "watchedAt": "2026-11-28T19:45:00.000Z",
+                  "createdAt": "2026-11-28T19:45:00.000Z"
+                }
+              ]
             }
           ]
         }
@@ -64,7 +76,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | Campo | Regra |
 | --- | --- |
 | `format` | Deve ser exatamente `epilog-backup`. |
-| `version` | Inteiro; a versão suportada atualmente é `1`. |
+| `version` | Inteiro; versões suportadas: `1` (legado), `2` e `3` (atual). |
 | `app` | Deve ser `Epilog`. |
 | `appVersion` | String com a versão do app que exportou. |
 | `exportedAt` | Data/hora ISO 8601 da exportação. |
@@ -93,6 +105,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | `lastWatchedAt` | data ISO ou `null` | — |
 | `metadataUpdatedAt` | data ISO ou `null` | — |
 | `seasons` | lista de temporadas | Ignorada/o vazia para filmes. |
+| `watchHistory` | lista de visualizações | Filmes, v3+. Ver seção abaixo. |
 
 ## Temporada (`seasons[]`)
 
@@ -117,8 +130,34 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | `airDate` | `AAAA-MM-DD` ou `null` |
 | `runtime` | inteiro ou `null` |
 | `stillPath` | string ou `null` |
+| `userRating` | número ou `null` (0,5 a 5,0; opcional em backups v1) |
+| `notes` | string ou `null` (opcional em backups v1) |
 | `watched` | booleano |
 | `watchedAt` | data ISO ou `null` (obrigatória quando `watched` for `true`) |
+| `watchHistory` | lista de visualizações (v3+). Ver seção abaixo. |
+
+## Histórico de visualizações (`watchHistory[]`)
+
+A partir da versão **3**, o backup inclui o histórico completo de visualizações e rewatches:
+
+- em `items[]` para **filmes** (`episode_id` nulo no banco);
+- em `episodes[]` para **séries**.
+
+Cada item da lista é um objeto:
+
+| Campo | Tipo | Observações |
+| --- | --- | --- |
+| `watchedAt` | string não vazia | Data/hora ISO 8601 da visualização. |
+| `createdAt` | string ou `null` (opcional) | Data/hora em que a entrada foi registrada. |
+
+O histórico é exportado em ordem cronológica. Na importação, entradas com o mesmo `watchedAt` para o mesmo filme/episódio são ignoradas, garantindo idempotência.
+
+Backups **v1** e **v2** não possuem esse campo. Nesses casos, a importação gera automaticamente a visualização inicial:
+
+- episódios com `watched: true` usam `watchedAt`;
+- filmes com `status: "COMPLETED"` usam `completedAt`.
+
+Backups **v1** não possuem `userRating` nem `notes`; a importação os trata como `null`. Backups **v2** podem trazer os dois campos.
 
 ## Limites de segurança
 
@@ -131,13 +170,18 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 
 1. O arquivo é validado por completo; se algo estiver inválido, nada é importado.
 2. Toda a importação ocorre em uma única transação. Se qualquer título falhar no meio do processo, o banco volta ao estado anterior.
-3. **Filmes já existentes** na biblioteca são ignorados (o título atual não é duplicado).
+3. **Filmes já existentes** na biblioteca não são duplicados; metadados ausentes são preenchidos e o histórico de visualizações é mesclado.
 4. **Séries já existentes** são mescladas:
    - o status atual do título **não** é sobrescrito;
    - temporadas e episódios ausentes são criados;
    - episódios marcados como assistidos no backup são marcados como assistidos (com a data original), mas **nunca** desmarcam um episódio já assistido;
+   - `userRating` e `notes` são importados para episódios novos; em episódios existentes, o backup apenas **preenche campos vazios**, preservando avaliação e anotações já gravadas no aparelho;
    - anotações de data de exibição e metadados ausentes são preenchidas quando possível.
-5. A importação é **idempotente**: importar o mesmo backup duas vezes não duplica nem altera o resultado.
+5. **Histórico de visualizações**:
+   - backups v3 restauram as entradas de `watchHistory` de filmes e episódios;
+   - entradas idênticas (`watchedAt` já existente para o mesmo filme/episódio) são ignoradas, sem duplicar rewatches;
+   - backups v1/v2 geram a visualização inicial a partir de `watchedAt` (episódios) ou `completedAt` (filmes concluídos).
+6. A importação é **idempotente**: importar o mesmo backup duas vezes não duplica nem altera o resultado, inclusive no histórico.
 
 ## Boas práticas
 

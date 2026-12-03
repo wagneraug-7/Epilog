@@ -7,6 +7,7 @@ import {
   getSeasonsWithProgress,
   getSeriesEpisodes,
   setEpisodeWatched,
+  updateEpisode,
 } from '@/database/repositories/seriesRepository';
 import {
   exportBackup,
@@ -14,6 +15,11 @@ import {
   importBackupFromJson,
   serializeBackup,
 } from '@/services/backup/backupService';
+import {
+  addWatchEntry,
+  getEpisodeWatchHistory,
+  getMediaWatchHistory,
+} from '@/database/repositories/watchHistoryRepository';
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -134,6 +140,336 @@ describe('backup', () => {
     }
   });
 
+  it('exporta avaliação e anotações de episódios no backup v3', async () => {
+    const source = await createMigratedDatabase();
+    const target = await createMigratedDatabase();
+    try {
+      const { seriesId } = await seedLibrary(source);
+      const episodes = await getSeriesEpisodes(source, seriesId);
+      await updateEpisode(source, episodes[1]!.id, {
+        userRating: 4.5,
+        notes: 'Anotação exportada',
+      });
+
+      const backup = await exportBackup(source, '1.0.0');
+      expect(backup.version).toBe(3);
+      expect(backup.version).toBe(BACKUP_VERSION);
+
+      const exported = backup.items
+        .find((item) => item.mediaType === 'series')
+        ?.seasons[0]?.episodes.find((episode) => episode.episodeNumber === 2);
+      expect(exported).toMatchObject({
+        userRating: 4.5,
+        notes: 'Anotação exportada',
+      });
+
+      await importBackup(target, backup);
+      const restoredSeries = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Breaking Bad'"
+      );
+      const restored = await getSeriesEpisodes(target, restoredSeries!.id);
+      const restoredEpisode = restored.find((episode) => episode.episodeNumber === 2);
+      expect(restoredEpisode?.userRating).toBe(4.5);
+      expect(restoredEpisode?.notes).toBe('Anotação exportada');
+    } finally {
+      source.close();
+      target.close();
+    }
+  });
+
+  it('importa backup v1 legado tratando os campos novos como nulos', async () => {
+    const target = await createMigratedDatabase();
+    try {
+      const legacy = {
+        format: BACKUP_FORMAT,
+        version: 1,
+        app: 'Epilog',
+        appVersion: '0.9.0',
+        exportedAt: '2024-01-01T00:00:00.000Z',
+        items: [
+          {
+            mediaType: 'series',
+            title: 'Série legada v1',
+            status: 'WATCHING',
+            seasons: [
+              {
+                seasonNumber: 1,
+                episodes: [
+                  {
+                    episodeNumber: 1,
+                    name: 'Episódio antigo',
+                    watched: true,
+                    watchedAt: '2024-01-02T00:00:00.000Z',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const summary = await importBackupFromJson(target, JSON.stringify(legacy));
+      expect(summary.importedItems).toBe(1);
+
+      const series = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Série legada v1'"
+      );
+      const [episode] = await getSeriesEpisodes(target, series!.id);
+      expect(episode?.watched).toBe(true);
+      expect(episode?.watchedAt).toBe('2024-01-02T00:00:00.000Z');
+      expect(episode?.userRating).toBeNull();
+      expect(episode?.notes).toBeNull();
+
+      const history = await getEpisodeWatchHistory(target, episode!.id);
+      expect(history).toHaveLength(1);
+      expect(history[0]?.watchedAt).toBe('2024-01-02T00:00:00.000Z');
+    } finally {
+      target.close();
+    }
+  });
+
+  it('importa backup v2 concluído gerando a visualização inicial do filme', async () => {
+    const target = await createMigratedDatabase();
+    try {
+      const legacy = {
+        format: BACKUP_FORMAT,
+        version: 2,
+        app: 'Epilog',
+        appVersion: '0.9.0',
+        exportedAt: '2024-01-01T00:00:00.000Z',
+        items: [
+          {
+            mediaType: 'movie',
+            title: 'Filme legado v2',
+            status: 'COMPLETED',
+            completedAt: '2023-05-05T18:00:00.000Z',
+            lastWatchedAt: '2023-05-05T18:00:00.000Z',
+            seasons: [],
+          },
+        ],
+      };
+
+      const summary = await importBackupFromJson(target, JSON.stringify(legacy));
+      expect(summary.importedItems).toBe(1);
+
+      const movie = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Filme legado v2'"
+      );
+      const history = await getMediaWatchHistory(target, movie!.id);
+      expect(history).toHaveLength(1);
+      expect(history[0]?.episodeId).toBeNull();
+      expect(history[0]?.watchedAt).toBe('2023-05-05T18:00:00.000Z');
+    } finally {
+      target.close();
+    }
+  });
+
+  it('exporta múltiplos rewatches de filme e episódio no backup v3', async () => {
+    const source = await createMigratedDatabase();
+    try {
+      const { movieId, seriesId } = await seedLibrary(source);
+      const episodes = await getSeriesEpisodes(source, seriesId);
+
+      await addWatchEntry(source, {
+        mediaItemId: movieId,
+        watchedAt: '2024-06-01T12:00:00.000Z',
+      });
+      await addWatchEntry(source, {
+        mediaItemId: seriesId,
+        episodeId: episodes[0]!.id,
+        watchedAt: '2024-07-01T20:00:00.000Z',
+      });
+
+      const backup = await exportBackup(source, '1.0.0');
+      expect(backup.version).toBe(3);
+
+      const movie = backup.items.find((item) => item.mediaType === 'movie');
+      expect(movie?.watchHistory?.map((entry) => entry.watchedAt)).toEqual([
+        '2024-04-01T12:00:00.000Z',
+        '2024-06-01T12:00:00.000Z',
+      ]);
+
+      const series = backup.items.find((item) => item.mediaType === 'series');
+      const episode = series?.seasons[0]?.episodes[0];
+      expect(episode?.watchHistory?.map((entry) => entry.watchedAt)).toEqual([
+        '2024-02-02T20:00:00.000Z',
+        '2024-07-01T20:00:00.000Z',
+      ]);
+    } finally {
+      source.close();
+    }
+  });
+
+  it('restaura o histórico v3 e é idempotente sem duplicar rewatches', async () => {
+    const source = await createMigratedDatabase();
+    const target = await createMigratedDatabase();
+    try {
+      const { movieId, seriesId } = await seedLibrary(source);
+      const sourceEpisodes = await getSeriesEpisodes(source, seriesId);
+
+      await addWatchEntry(source, {
+        mediaItemId: movieId,
+        watchedAt: '2024-06-01T12:00:00.000Z',
+      });
+      await addWatchEntry(source, {
+        mediaItemId: seriesId,
+        episodeId: sourceEpisodes[0]!.id,
+        watchedAt: '2024-07-01T20:00:00.000Z',
+      });
+
+      const backup = await exportBackup(source, '1.0.0');
+
+      await importBackup(target, backup);
+
+      const targetMovie = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Matrix'"
+      );
+      const targetSeries = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Breaking Bad'"
+      );
+      const targetEpisodes = await getSeriesEpisodes(target, targetSeries!.id);
+
+      expect(
+        (await getMediaWatchHistory(target, targetMovie!.id)).map(
+          (entry) => entry.watchedAt
+        )
+      ).toEqual([
+        '2024-06-01T12:00:00.000Z',
+        '2024-04-01T12:00:00.000Z',
+      ]);
+      expect(
+        (await getEpisodeWatchHistory(target, targetEpisodes[0]!.id)).map(
+          (entry) => entry.watchedAt
+        )
+      ).toEqual([
+        '2024-07-01T20:00:00.000Z',
+        '2024-02-02T20:00:00.000Z',
+      ]);
+
+      await importBackup(target, backup);
+
+      expect(await getMediaWatchHistory(target, targetMovie!.id)).toHaveLength(2);
+      expect(
+        await getEpisodeWatchHistory(target, targetEpisodes[0]!.id)
+      ).toHaveLength(2);
+    } finally {
+      source.close();
+      target.close();
+    }
+  });
+
+  it('normaliza watchHistory ausente e rejeita entradas inválidas', () => {
+    const normalized = validateBackup({
+      format: BACKUP_FORMAT,
+      version: 2,
+      items: [
+        {
+          mediaType: 'series',
+          title: 'Série v2',
+          status: 'WATCHING',
+          seasons: [
+            {
+              seasonNumber: 1,
+              episodes: [{ episodeNumber: 1, watched: true, watchedAt: '2024-01-01T00:00:00.000Z' }],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(normalized.items[0]?.watchHistory).toEqual([]);
+    expect(normalized.items[0]?.seasons[0]?.episodes[0]?.watchHistory).toEqual([]);
+
+    expect(() =>
+      validateBackup({
+        format: BACKUP_FORMAT,
+        version: 3,
+        items: [
+          {
+            mediaType: 'movie',
+            title: 'Filme inválido',
+            status: 'COMPLETED',
+            seasons: [],
+            watchHistory: [{ watchedAt: '' }],
+          },
+        ],
+      })
+    ).toThrow(/não pode estar vazia/);
+
+    expect(() =>
+      validateBackup({
+        format: BACKUP_FORMAT,
+        version: 3,
+        items: [
+          {
+            mediaType: 'movie',
+            title: 'Filme inválido',
+            status: 'COMPLETED',
+            seasons: [],
+            watchHistory: 'não é lista',
+          },
+        ],
+      })
+    ).toThrow(/deve ser uma lista/);
+  });
+
+  it('mescla avaliação e anotações v2 sem perder dados locais', async () => {
+    const source = await createMigratedDatabase();
+    const target = await createMigratedDatabase();
+    try {
+      const { seriesId } = await seedLibrary(source);
+      const sourceEpisodes = await getSeriesEpisodes(source, seriesId);
+      await updateEpisode(source, sourceEpisodes[0]!.id, {
+        userRating: 5,
+        notes: 'Nota do backup',
+      });
+      await updateEpisode(source, sourceEpisodes[1]!.id, {
+        userRating: 3.5,
+        notes: 'Anotação do backup',
+      });
+      const backup = await exportBackup(source, '1.0.0');
+
+      const existingId = await createMediaItem(target, {
+        tmdbId: 1396,
+        mediaType: 'series',
+        title: 'Breaking Bad',
+        releaseYear: 2008,
+        status: 'PAUSED',
+        seasons: [
+          {
+            seasonNumber: 1,
+            episodes: [
+              { episodeNumber: 1, name: 'Piloto' },
+              { episodeNumber: 2, name: 'Gato no saco' },
+            ],
+          },
+        ],
+      });
+      const targetEpisodes = await getSeriesEpisodes(target, existingId);
+      // Episódio 1: anotação local deve prevalecer; avaliação vazia é preenchida.
+      await updateEpisode(target, targetEpisodes[0]!.id, { notes: 'Anotação local' });
+      // Episódio 2: avaliação local deve prevalecer; anotação vazia é preenchida.
+      await updateEpisode(target, targetEpisodes[1]!.id, { userRating: 2 });
+
+      await importBackup(target, backup);
+
+      const after = await getSeriesEpisodes(target, existingId);
+      const episodeOne = after.find((episode) => episode.episodeNumber === 1);
+      const episodeTwo = after.find((episode) => episode.episodeNumber === 2);
+
+      expect(episodeOne?.userRating).toBe(5);
+      expect(episodeOne?.notes).toBe('Anotação local');
+      expect(episodeOne?.watched).toBe(true);
+
+      expect(episodeTwo?.userRating).toBe(2);
+      expect(episodeTwo?.notes).toBe('Anotação do backup');
+      expect(episodeTwo?.watched).toBe(false);
+    } finally {
+      source.close();
+      target.close();
+    }
+  });
+
   it('faz ida e volta por JSON', async () => {
     const source = await createMigratedDatabase();
     const target = await createMigratedDatabase();
@@ -236,6 +572,9 @@ describe('backup', () => {
     expect(() =>
       validateBackup({ format: BACKUP_FORMAT, version: 99, items: [] })
     ).toThrow(/mais nova/);
+    expect(() =>
+      validateBackup({ format: BACKUP_FORMAT, version: 0, items: [] })
+    ).toThrow(/Versão/);
     expect(() =>
       validateBackup({
         format: BACKUP_FORMAT,

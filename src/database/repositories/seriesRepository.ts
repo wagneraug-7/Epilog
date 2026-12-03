@@ -1,6 +1,13 @@
 import type { SqlExecutor } from '../executor';
 import type { EpisodeRow, SeasonProgressRow, SeasonRow } from '../rows';
 import { mapEpisodeRow, mapSeasonRow, mapSeasonWithProgressRow } from '../rows';
+import {
+  appendEpisodeWatchEntryTx,
+  clearEpisodeWatchHistoryTx,
+  clearPreviousEpisodesWatchHistoryTx,
+  clearSeasonWatchHistoryTx,
+  ensureMediaEpisodeWatchHistoryTx,
+} from './watchHistoryRepository';
 import type {
   Episode,
   GeneratedEpisode,
@@ -28,6 +35,28 @@ async function touchMediaAfterWatchChange(db: SqlExecutor, mediaItemId: number):
   );
 }
 
+/**
+ * Recria `media_items.total_seasons` contando apenas temporadas regulares
+ * (`season_number > 0`). Especiais (temporada 0) não entram na contagem
+ * oficial da série, assim como no TMDB.
+ */
+export async function syncTotalSeasons(
+  db: SqlExecutor,
+  mediaItemId: number
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE media_items
+        SET total_seasons = (
+              SELECT COUNT(*)
+                FROM seasons
+               WHERE media_item_id = ? AND season_number > 0
+            ),
+            updated_at = ?
+      WHERE id = ?`,
+    [mediaItemId, nowIso(), mediaItemId]
+  );
+}
+
 async function getMediaItemIdForEpisode(
   db: SqlExecutor,
   episodeId: number
@@ -49,8 +78,9 @@ export async function insertEpisode(
 ): Promise<number> {
   const result = await db.runAsync(
     `INSERT INTO episodes
-      (season_id, episode_number, tmdb_id, name, overview, air_date, runtime, still_path, watched, watched_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (season_id, episode_number, tmdb_id, name, overview, air_date, runtime, still_path, watched, watched_at,
+       user_rating, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(season_id, episode_number) DO UPDATE SET
        tmdb_id = excluded.tmdb_id,
        name = excluded.name,
@@ -69,6 +99,8 @@ export async function insertEpisode(
       episode.stillPath ?? null,
       episode.watched ? 1 : 0,
       episode.watchedAt ?? null,
+      episode.userRating ?? null,
+      episode.notes ?? null,
     ]
   );
   return result.lastInsertRowId;
@@ -124,13 +156,7 @@ export async function insertSeasons(
   for (const season of seasons) {
     await insertSeason(db, mediaItemId, season);
   }
-  await db.runAsync(
-    `UPDATE media_items
-        SET total_seasons = (SELECT COUNT(*) FROM seasons WHERE media_item_id = ?),
-            updated_at = ?
-      WHERE id = ?`,
-    [mediaItemId, nowIso(), mediaItemId]
-  );
+  await syncTotalSeasons(db, mediaItemId);
 }
 
 export async function getSeasonsWithProgress(
@@ -216,18 +242,21 @@ export async function setEpisodeWatched(
 
   await db.withTransactionAsync(async () => {
     if (watched) {
+      const effectiveAt = watchedAt ?? nowIso();
       await db.runAsync(
         `UPDATE episodes
             SET watched = 1,
-                watched_at = COALESCE(?, ?)
+                watched_at = ?
           WHERE id = ?`,
-        [watchedAt ?? null, nowIso(), episodeId]
+        [effectiveAt, episodeId]
       );
+      await appendEpisodeWatchEntryTx(db, episodeId, effectiveAt);
     } else {
       await db.runAsync(
         'UPDATE episodes SET watched = 0, watched_at = NULL WHERE id = ?',
         [episodeId]
       );
+      await clearEpisodeWatchHistoryTx(db, episodeId);
     }
     await touchMediaAfterWatchChange(db, mediaItemId);
   });
@@ -252,11 +281,13 @@ export async function setSeasonWatched(
           WHERE season_id = ?`,
         [timestamp, seasonId]
       );
+      await ensureMediaEpisodeWatchHistoryTx(db, season.mediaItemId);
     } else {
       await db.runAsync(
         'UPDATE episodes SET watched = 0, watched_at = NULL WHERE season_id = ?',
         [seasonId]
       );
+      await clearSeasonWatchHistoryTx(db, seasonId);
     }
     await touchMediaAfterWatchChange(db, season.mediaItemId);
   });
@@ -265,6 +296,9 @@ export async function setSeasonWatched(
 /**
  * Marca (ou desmarca) todos os episódios anteriores ao episódio informado,
  * incluindo temporadas anteriores completas. O episódio alvo não é alterado.
+ *
+ * Temporada 0 (especiais) fica de fora: especiais só são marcados
+ * individualmente ou pela própria temporada, nunca em massa pelo fluxo regular.
  */
 export async function setPreviousEpisodesWatched(
   db: SqlExecutor,
@@ -297,11 +331,12 @@ export async function setPreviousEpisodesWatched(
           WHERE watched = 0
             AND season_id IN (
               SELECT id FROM seasons
-               WHERE media_item_id = ? AND season_number < ?
+               WHERE media_item_id = ? AND season_number > 0 AND season_number < ?
             )`,
         [timestamp, mediaItemId, seasonNumber]
       );
       changes = result.changes + previousSeasons.changes;
+      await ensureMediaEpisodeWatchHistoryTx(db, mediaItemId);
     } else {
       const result = await db.runAsync(
         `UPDATE episodes
@@ -310,11 +345,18 @@ export async function setPreviousEpisodesWatched(
             AND season_id IN (
               SELECT id FROM seasons
                WHERE media_item_id = ?
+                 AND season_number > 0
                  AND (season_number < ? OR (season_number = ? AND episode_number < ?))
             )`,
         [mediaItemId, seasonNumber, seasonNumber, episodeNumber]
       );
       changes = result.changes;
+      await clearPreviousEpisodesWatchHistoryTx(
+        db,
+        mediaItemId,
+        seasonNumber,
+        episodeNumber
+      );
     }
     await touchMediaAfterWatchChange(db, mediaItemId);
   });
@@ -322,6 +364,25 @@ export async function setPreviousEpisodesWatched(
   return changes;
 }
 
+export class DuplicateSeasonError extends Error {
+  constructor(public readonly seasonNumber: number) {
+    super(
+      seasonNumber === 0
+        ? 'Esta série já possui uma temporada de especiais (temporada 0).'
+        : `A temporada ${seasonNumber} já existe nesta série.`
+    );
+    this.name = 'DuplicateSeasonError';
+  }
+}
+
+/**
+ * Cria uma temporada manual.
+ *
+ * `seasonNumber: 0` é aceito explicitamente para criar a temporada de
+ * especiais — não cai no fallback `MAX(season_number) + 1`. Quando o número é
+ * informado, uma temporada já existente com o mesmo número gera
+ * `DuplicateSeasonError` (nada é sobrescrito).
+ */
 export async function addSeason(
   db: SqlExecutor,
   mediaItemId: number,
@@ -333,26 +394,38 @@ export async function addSeason(
     episodes?: GeneratedEpisode[];
   }
 ): Promise<number> {
-  const nextRow = await db.getFirstAsync<{ next: number | null }>(
-    'SELECT MAX(season_number) + 1 AS next FROM seasons WHERE media_item_id = ?',
-    [mediaItemId]
-  );
-  const seasonNumber = input.seasonNumber ?? nextRow?.next ?? 1;
+  const explicitNumber = input.seasonNumber;
+  if (explicitNumber !== undefined) {
+    if (!Number.isInteger(explicitNumber) || explicitNumber < 0) {
+      throw new Error('O número da temporada deve ser um inteiro maior ou igual a 0.');
+    }
+  }
+
   const seasonId = await db.withTransactionAsync(async () => {
+    let seasonNumber: number;
+    if (explicitNumber !== undefined) {
+      const existing = await db.getFirstAsync<{ id: number }>(
+        'SELECT id FROM seasons WHERE media_item_id = ? AND season_number = ?',
+        [mediaItemId, explicitNumber]
+      );
+      if (existing) throw new DuplicateSeasonError(explicitNumber);
+      seasonNumber = explicitNumber;
+    } else {
+      const nextRow = await db.getFirstAsync<{ next: number | null }>(
+        'SELECT MAX(season_number) + 1 AS next FROM seasons WHERE media_item_id = ?',
+        [mediaItemId]
+      );
+      seasonNumber = nextRow?.next ?? 1;
+    }
+
     const id = await insertSeason(db, mediaItemId, {
       seasonNumber,
-      name: input.name ?? `Temporada ${seasonNumber}`,
+      name: input.name ?? (seasonNumber === 0 ? 'Especiais' : `Temporada ${seasonNumber}`),
       overview: input.overview ?? null,
       airDate: input.airDate ?? null,
       episodes: input.episodes ?? [],
     });
-    await db.runAsync(
-      `UPDATE media_items
-          SET total_seasons = (SELECT COUNT(*) FROM seasons WHERE media_item_id = ?),
-              updated_at = ?
-        WHERE id = ?`,
-      [mediaItemId, nowIso(), mediaItemId]
-    );
+    await syncTotalSeasons(db, mediaItemId);
     return id;
   });
   return seasonId;
@@ -389,13 +462,7 @@ export async function deleteSeason(db: SqlExecutor, seasonId: number): Promise<v
   if (!season) return;
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM seasons WHERE id = ?', [seasonId]);
-    await db.runAsync(
-      `UPDATE media_items
-          SET total_seasons = (SELECT COUNT(*) FROM seasons WHERE media_item_id = ?),
-              updated_at = ?
-        WHERE id = ?`,
-      [season.mediaItemId, nowIso(), season.mediaItemId]
-    );
+    await syncTotalSeasons(db, season.mediaItemId);
     await touchMediaAfterWatchChange(db, season.mediaItemId);
   });
 }
@@ -446,10 +513,17 @@ export async function addEpisode(
 export async function updateEpisode(
   db: SqlExecutor,
   episodeId: number,
-  patch: { name?: string | null; overview?: string | null; airDate?: string | null }
+  patch: {
+    name?: string | null;
+    overview?: string | null;
+    airDate?: string | null;
+    runtime?: number | null;
+    userRating?: number | null;
+    notes?: string | null;
+  }
 ): Promise<void> {
   const assignments: string[] = [];
-  const params: (string | null)[] = [];
+  const params: (string | number | null)[] = [];
   if (patch.name !== undefined) {
     assignments.push('name = ?');
     params.push(patch.name);
@@ -461,6 +535,18 @@ export async function updateEpisode(
   if (patch.airDate !== undefined) {
     assignments.push('air_date = ?');
     params.push(patch.airDate);
+  }
+  if (patch.runtime !== undefined) {
+    assignments.push('runtime = ?');
+    params.push(patch.runtime);
+  }
+  if (patch.userRating !== undefined) {
+    assignments.push('user_rating = ?');
+    params.push(patch.userRating);
+  }
+  if (patch.notes !== undefined) {
+    assignments.push('notes = ?');
+    params.push(patch.notes);
   }
   if (assignments.length === 0) return;
   await db.runAsync(`UPDATE episodes SET ${assignments.join(', ')} WHERE id = ?`, [
@@ -537,6 +623,18 @@ export async function refreshSeriesMetadata(
     const existingSeasons = await getSeasonsWithProgress(db, mediaItemId);
     const incomingNumbers = new Set(input.seasons.map((s) => s.seasonNumber));
 
+    // Temporadas com dados pessoais nunca são removidas em cascata, mesmo que
+    // não tenham episódios assistidos.
+    const personalRows = await db.getAllAsync<{ season_id: number }>(
+      `SELECT DISTINCT e.season_id
+         FROM episodes e
+         JOIN seasons s ON s.id = e.season_id
+        WHERE s.media_item_id = ?
+          AND (e.user_rating IS NOT NULL OR e.notes IS NOT NULL)`,
+      [mediaItemId]
+    );
+    const seasonsWithPersonalData = new Set(personalRows.map((row) => row.season_id));
+
     for (const season of input.seasons) {
       const seasonId = await insertSeason(db, mediaItemId, season);
       const episodeNumbers = season.episodes.map((episode) => episode.episodeNumber);
@@ -546,29 +644,31 @@ export async function refreshSeriesMetadata(
           `DELETE FROM episodes
             WHERE season_id = ?
               AND watched = 0
+              AND user_rating IS NULL
+              AND notes IS NULL
               AND episode_number NOT IN (${placeholders})`,
           [seasonId, ...episodeNumbers]
         );
       } else {
-        await db.runAsync('DELETE FROM episodes WHERE season_id = ? AND watched = 0', [
-          seasonId,
-        ]);
+        await db.runAsync(
+          `DELETE FROM episodes
+            WHERE season_id = ?
+              AND watched = 0
+              AND user_rating IS NULL
+              AND notes IS NULL`,
+          [seasonId]
+        );
       }
     }
 
     for (const season of existingSeasons) {
       if (incomingNumbers.has(season.seasonNumber)) continue;
-      if (season.watchedEpisodeCount === 0) {
+      if (season.watchedEpisodeCount === 0 && !seasonsWithPersonalData.has(season.id)) {
         await db.runAsync('DELETE FROM seasons WHERE id = ?', [season.id]);
       }
     }
 
-    await db.runAsync(
-      `UPDATE media_items
-          SET total_seasons = (SELECT COUNT(*) FROM seasons WHERE media_item_id = ?)
-        WHERE id = ?`,
-      [mediaItemId, mediaItemId]
-    );
+    await syncTotalSeasons(db, mediaItemId);
   });
 }
 

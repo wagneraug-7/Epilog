@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
-import { describeTmdbError } from '@/services/tmdb/client';
+import { describeTmdbError, TmdbError } from '@/services/tmdb/client';
+import type { TmdbErrorKind } from '@/services/tmdb/client';
 import type { TmdbSearchFilter, TmdbSearchItem } from '@/services/tmdb/types';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Screen } from '@/components/layout/Screen';
@@ -25,6 +26,12 @@ const FILTERS: { label: string; value: TmdbSearchFilter }[] = [
   { label: 'Séries', value: 'series' },
 ];
 
+interface SearchError {
+  message: string;
+  /** Tipo original do `TmdbError` (para distinguir falha de rede). */
+  kind: TmdbErrorKind | null;
+}
+
 export default function SearchScreen() {
   const client = useTmdbClient();
   const theme = useTheme();
@@ -34,25 +41,28 @@ export default function SearchScreen() {
   const [filter, setFilter] = useState<TmdbSearchFilter>('all');
   const [results, setResults] = useState<TmdbSearchItem[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SearchError | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [nonce, setNonce] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    client
-      .hasApiKey()
-      .then((value) => {
-        if (active) setHasKey(value);
-      })
-      .catch(() => {
-        if (active) setHasKey(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [client]);
+  // Revalida a chave ao ganhar foco (o usuário pode tê-la salvo nas configurações).
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      client
+        .hasApiKey()
+        .then((value) => {
+          if (active) setHasKey(value);
+        })
+        .catch(() => {
+          if (active) setHasKey(true);
+        });
+      return () => {
+        active = false;
+      };
+    }, [client])
+  );
 
   useEffect(() => {
     if (!submitted) return;
@@ -66,7 +76,10 @@ export default function SearchScreen() {
       })
       .catch((cause: unknown) => {
         if (!active) return;
-        setError(describeTmdbError(cause));
+        setError({
+          message: describeTmdbError(cause),
+          kind: cause instanceof TmdbError ? cause.kind : null,
+        });
         setResults([]);
       })
       .finally(() => {
@@ -82,6 +95,7 @@ export default function SearchScreen() {
   const startRequest = useCallback(() => {
     setLoading(true);
     setError(null);
+    setResults(null);
   }, []);
 
   const submit = useCallback(() => {
@@ -91,7 +105,6 @@ export default function SearchScreen() {
       return;
     }
     setInputError(null);
-    setResults(null);
     startRequest();
     setSubmitted(term);
     setNonce((value) => value + 1);
@@ -99,10 +112,11 @@ export default function SearchScreen() {
 
   const changeFilter = useCallback(
     (value: TmdbSearchFilter) => {
+      if (value === filter) return;
       setFilter(value);
       if (submitted) startRequest();
     },
-    [submitted, startRequest]
+    [filter, submitted, startRequest]
   );
 
   const retry = useCallback(() => {
@@ -113,6 +127,14 @@ export default function SearchScreen() {
   const showNoKey = hasKey === false;
   const isInitialState = !submitted && !loading;
   const isEmptyResult = submitted && !loading && !error && results !== null && results.length === 0;
+  const isOfflineError = error?.kind === 'network';
+  const clearSearch = () => {
+    setQuery('');
+    setSubmitted('');
+    setResults(null);
+    setError(null);
+    setInputError(null);
+  };
 
   return (
     <Screen scroll={false} padded={false}>
@@ -137,7 +159,11 @@ export default function SearchScreen() {
                 title="Conecte o TMDB"
                 message="Adicione sua chave do TMDB nas configurações para pesquisar e importar títulos. Você também pode cadastrar tudo manualmente."
                 actionLabel="Abrir configurações"
+                actionIcon="settings-outline"
                 onActionPress={() => router.push('/settings')}
+                secondaryActionLabel="Cadastrar manualmente"
+                secondaryActionIcon="create-outline"
+                onSecondaryActionPress={() => router.push('/add')}
               />
             ) : (
               <View style={styles.form}>
@@ -166,16 +192,37 @@ export default function SearchScreen() {
             )}
 
             {loading ? (
-              <View style={styles.skeletons}>
+              <View
+                style={styles.skeletons}
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel="Buscando títulos no TMDB"
+              >
                 <RowSkeleton />
                 <RowSkeleton />
                 <RowSkeleton />
               </View>
             ) : null}
 
-            {error ? (
+            {error && !isOfflineError ? (
               <View style={styles.errorWrapper}>
-                <ErrorState message={error} onRetry={retry} compact />
+                <ErrorState message={error.message} onRetry={retry} compact />
+              </View>
+            ) : null}
+
+            {isOfflineError ? (
+              <View style={styles.errorWrapper}>
+                <EmptyState
+                  icon="cloud-offline-outline"
+                  title="Busca online sem conexão"
+                  message="A busca no TMDB precisa de internet. Seus títulos salvos continuam disponíveis offline — e você pode cadastrar este título manualmente agora."
+                  actionLabel="Cadastrar manualmente"
+                  actionIcon="create-outline"
+                  onActionPress={() => router.push('/add')}
+                  secondaryActionLabel="Tentar novamente"
+                  secondaryActionIcon="refresh"
+                  onSecondaryActionPress={retry}
+                />
               </View>
             ) : null}
 
@@ -200,11 +247,14 @@ export default function SearchScreen() {
               icon="telescope-outline"
               title="Nenhum resultado"
               message={`Não encontramos nada para “${submitted}”. Tente outro termo ou ajuste o filtro.`}
+              actionLabel="Limpar busca"
+              actionIcon="close-circle-outline"
+              onActionPress={clearSearch}
             />
           ) : undefined
         }
         ListFooterComponent={
-          showNoKey ? undefined : (
+          showNoKey || isOfflineError ? undefined : (
             <View style={styles.footer}>
               <Button
                 label="Cadastrar manualmente"
@@ -222,6 +272,7 @@ export default function SearchScreen() {
             accessibilityLabel={`${item.title}, ${mediaTypeLabel(item.mediaType)}${
               item.releaseYear ? `, ${item.releaseYear}` : ''
             }`}
+            accessibilityHint="Abre a prévia do título"
             onPress={() =>
               router.push({
                 pathname: '/preview',

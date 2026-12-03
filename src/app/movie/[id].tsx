@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StatusPicker } from '@/components/forms/StatusPicker';
 import { InfoRow } from '@/components/ui/InfoRow';
+import { WatchHistorySection } from '@/components/media/WatchHistorySection';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { formatDate, formatRelativeDate, formatRuntime } from '@/utils/date';
 import { mediaTypeLabel } from '@/utils/format';
@@ -198,6 +199,12 @@ export default function MovieDetailScreen() {
               </View>
             ) : null}
 
+            <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
+
+            <WatchHistorySection mediaItemId={movie.id} />
+
+            <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
+
             {movie.overview ? (
               <View style={styles.block}>
                 <AppText variant="subtitle">Sinopse</AppText>
@@ -317,5 +324,8 @@ const styles = StyleSheet.create({
   errorBox: {
     borderRadius: 12,
     padding: 12,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
   },
 });

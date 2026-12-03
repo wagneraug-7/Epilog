@@ -8,6 +8,7 @@ import {
   getNextEpisodes,
   getRecentlyAdded,
 } from '@/database/repositories/mediaRepository';
+import { getRecentWatchHistory } from '@/database/repositories/watchHistoryRepository';
 import { useAsyncData, useRefreshControl } from '@/hooks/useAsyncData';
 import { useLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -17,11 +18,12 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { AppText } from '@/components/ui/AppText';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
-import { Button } from '@/components/ui/Button';
 import { RowSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { MediaCard } from '@/components/media/MediaCard';
 import { NextEpisodeCard } from '@/components/media/NextEpisodeCard';
+import { RecentWatchCard } from '@/components/media/RecentWatchCard';
 import { POSTER_WIDTH } from '@/theme/tokens';
+import type { RecentWatchEvent } from '@/types/models';
 
 export default function HomeScreen() {
   const db = useDatabaseExecutor();
@@ -30,12 +32,14 @@ export default function HomeScreen() {
 
   const { data, loading, error, refresh } = useAsyncData(
     async () => {
-      const [continueWatching, nextEpisodes, recentlyAdded] = await Promise.all([
-        getContinueWatching(db, 10),
-        getNextEpisodes(db, 10),
-        getRecentlyAdded(db, 10),
-      ]);
-      return { continueWatching, nextEpisodes, recentlyAdded };
+      const [continueWatching, nextEpisodes, recentlyAdded, recentWatchHistory] =
+        await Promise.all([
+          getContinueWatching(db, 10),
+          getNextEpisodes(db, 10),
+          getRecentlyAdded(db, 10),
+          getRecentWatchHistory(db, 8),
+        ]);
+      return { continueWatching, nextEpisodes, recentlyAdded, recentWatchHistory };
     },
     [db, libraryVersion]
   );
@@ -45,7 +49,23 @@ export default function HomeScreen() {
     data !== null &&
     data.continueWatching.length === 0 &&
     data.nextEpisodes.length === 0 &&
-    data.recentlyAdded.length === 0;
+    data.recentlyAdded.length === 0 &&
+    data.recentWatchHistory.length === 0;
+
+  const openWatchEvent = (event: RecentWatchEvent) => {
+    if (event.mediaType === 'movie') {
+      router.push({ pathname: '/movie/[id]', params: { id: String(event.mediaItemId) } });
+      return;
+    }
+    if (event.seasonId !== null) {
+      router.push({
+        pathname: '/series/[id]/season/[seasonId]',
+        params: { id: String(event.mediaItemId), seasonId: String(event.seasonId) },
+      });
+      return;
+    }
+    router.push({ pathname: '/series/[id]', params: { id: String(event.mediaItemId) } });
+  };
 
   const refreshControl = useRefreshControl(loading && data !== null, refresh);
 
@@ -72,7 +92,12 @@ export default function HomeScreen() {
       ) : null}
 
       {isInitialLoading ? (
-        <View style={styles.block}>
+        <View
+          style={styles.block}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Carregando o conteúdo da tela inicial"
+        >
           <Skeleton width="55%" height={18} style={styles.skeletonTitle} />
           <View style={styles.skeletonRows}>
             <RowSkeleton />
@@ -92,22 +117,13 @@ export default function HomeScreen() {
             icon="film-outline"
             title="Sua biblioteca começa aqui"
             message="Adicione filmes e séries para acompanhar episódios, progresso e tudo o que já assistiu."
+            actionLabel="Pesquisar no TMDB"
+            actionIcon="search"
+            onActionPress={() => router.push('/search')}
+            secondaryActionLabel="Cadastrar manualmente"
+            secondaryActionIcon="create-outline"
+            onSecondaryActionPress={() => router.push('/add')}
           />
-          <View style={styles.emptyActions}>
-            <Button
-              label="Pesquisar no TMDB"
-              icon="search"
-              onPress={() => router.push('/search')}
-              fullWidth
-            />
-            <Button
-              label="Cadastrar manualmente"
-              icon="create-outline"
-              variant="secondary"
-              onPress={() => router.push('/add')}
-              fullWidth
-            />
-          </View>
         </View>
       ) : null}
 
@@ -138,6 +154,24 @@ export default function HomeScreen() {
               />
             ))}
           </ScrollView>
+        </View>
+      ) : null}
+
+      {data && data.recentWatchHistory.length > 0 ? (
+        <View style={styles.section}>
+          <SectionHeader
+            title="Assistidos recentemente"
+            subtitle="Sua linha do tempo de visualizações"
+          />
+          <View style={styles.stack}>
+            {data.recentWatchHistory.map((event) => (
+              <RecentWatchCard
+                key={event.id}
+                event={event}
+                onPress={() => openWatchEvent(event)}
+              />
+            ))}
+          </View>
         </View>
       ) : null}
 
@@ -221,10 +255,6 @@ const styles = StyleSheet.create({
   },
   stack: {
     gap: 10,
-  },
-  emptyActions: {
-    gap: 10,
-    marginTop: 4,
   },
   skeletonTitle: {
     marginBottom: 4,

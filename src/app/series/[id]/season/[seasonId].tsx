@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import { getMediaItem } from '@/database/repositories/mediaRepository';
@@ -16,12 +15,7 @@ import {
   setSeasonWatched,
   updateEpisode,
 } from '@/database/repositories/seriesRepository';
-import {
-  formatBrDateInput,
-  formatShortDate,
-  isEpisodeAired,
-  parseBrDateToIsoDate,
-} from '@/utils/date';
+import { parseBrDateToIsoDate } from '@/utils/date';
 import { useAsyncData, toErrorMessage, useRefreshControl } from '@/hooks/useAsyncData';
 import { bumpLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -36,11 +30,14 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { Badge } from '@/components/ui/StatusBadge';
+import { EpisodeListItem } from '@/components/media/EpisodeListItem';
+import {
+  EpisodeDetailSheet,
+  type EpisodeDetailPatch,
+} from '@/components/media/EpisodeDetailSheet';
 import type { Episode } from '@/types/models';
 
-interface EpisodeEditorState {
-  mode: 'add' | 'edit';
-  episodeId: number | null;
+interface EpisodeDraft {
   episodeNumber: string;
   name: string;
   airDate: string;
@@ -80,8 +77,9 @@ export default function SeasonScreen() {
   const [pendingEpisodeId, setPendingEpisodeId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionInfo, setActionInfo] = useState<string | null>(null);
-  const [editor, setEditor] = useState<EpisodeEditorState | null>(null);
+  const [editor, setEditor] = useState<EpisodeDraft | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [detailEpisodeId, setDetailEpisodeId] = useState<number | null>(null);
   const [confirmDeleteEpisode, setConfirmDeleteEpisode] = useState<number | null>(null);
   const [confirmMarkPrevious, setConfirmMarkPrevious] = useState<number | null>(null);
 
@@ -155,33 +153,18 @@ export default function SeasonScreen() {
   const openAddEpisode = () => {
     setEditorError(null);
     setEditor({
-      mode: 'add',
-      episodeId: null,
       episodeNumber: String(nextEpisodeNumber),
       name: '',
       airDate: '',
     });
   };
 
-  const openEditEpisode = (episode: Episode) => {
-    setEditorError(null);
-    setEditor({
-      mode: 'edit',
-      episodeId: episode.id,
-      episodeNumber: String(episode.episodeNumber),
-      name: episode.name ?? '',
-      airDate: formatBrDateInput(episode.airDate),
-    });
-  };
-
   const saveEpisode = async () => {
     if (!editor || !season || !item) return;
     const episodeNumber = Number(editor.episodeNumber);
-    if (editor.mode === 'add') {
-      if (!Number.isInteger(episodeNumber) || episodeNumber < 1) {
-        setEditorError('Informe um número de episódio maior ou igual a 1.');
-        return;
-      }
+    if (!Number.isInteger(episodeNumber) || episodeNumber < 1) {
+      setEditorError('Informe um número de episódio maior ou igual a 1.');
+      return;
     }
     const airDateInput = editor.airDate.trim();
     const airDate = airDateInput ? parseBrDateToIsoDate(airDateInput) : null;
@@ -193,18 +176,11 @@ export default function SeasonScreen() {
     setEditorError(null);
     setBusy(true);
     try {
-      if (editor.mode === 'add') {
-        await addEpisode(db, season.id, {
-          episodeNumber,
-          name: editor.name.trim() || null,
-          airDate,
-        });
-      } else if (editor.episodeId) {
-        await updateEpisode(db, editor.episodeId, {
-          name: editor.name.trim() || null,
-          airDate,
-        });
-      }
+      await addEpisode(db, season.id, {
+        episodeNumber,
+        name: editor.name.trim() || null,
+        airDate,
+      });
       setEditor(null);
       bumpLibraryVersion();
       refresh();
@@ -217,6 +193,23 @@ export default function SeasonScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const episodeDetail = episodes.find((episode) => episode.id === detailEpisodeId) ?? null;
+
+  const saveEpisodeDetails = async (patch: EpisodeDetailPatch) => {
+    if (!episodeDetail) return;
+    await updateEpisode(db, episodeDetail.id, patch);
+    bumpLibraryVersion();
+    refresh();
+    setDetailEpisodeId(null);
+  };
+
+  const toggleEpisodeFromDetail = async (watchedAt?: string) => {
+    if (!episodeDetail) return;
+    await setEpisodeWatched(db, episodeDetail.id, !episodeDetail.watched, watchedAt);
+    bumpLibraryVersion();
+    refresh();
   };
 
   const removeEpisode = async () => {
@@ -333,7 +326,7 @@ export default function SeasonScreen() {
                       icon="play-back-outline"
                       size="sm"
                       variant="ghost"
-                      disabled={firstUnwatched === null || busy}
+                      disabled={firstUnwatched === null || busy || season.seasonNumber === 0}
                       onPress={() => {
                         if (firstUnwatched) setConfirmMarkPrevious(firstUnwatched.episodeNumber);
                       }}
@@ -399,96 +392,20 @@ export default function SeasonScreen() {
             />
           ) : undefined
         }
-        renderItem={({ item: episode }) => {
-          const aired = isEpisodeAired(episode);
-          const pending = pendingEpisodeId === episode.id;
-          return (
-            <View
-              style={[
-                styles.episodeRow,
-                {
-                  backgroundColor: episode.watched
-                    ? theme.colors.successSoft
-                    : theme.colors.surface,
-                  borderColor: episode.watched ? theme.colors.success : theme.colors.border,
-                },
-              ]}
-            >
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: episode.watched, busy: pending }}
-                accessibilityLabel={`Episódio ${episode.episodeNumber}${
-                  episode.name ? `, ${episode.name}` : ''
-                }${episode.watched ? ', assistido' : ', não assistido'}`}
-                onPress={() => toggleEpisode(episode)}
-                disabled={pending || busy}
-                style={({ pressed }) => [styles.episodeMain, { opacity: pressed ? 0.75 : 1 }]}
-              >
-                <View
-                  style={[
-                    styles.checkbox,
-                    {
-                      backgroundColor: episode.watched
-                        ? theme.colors.success
-                        : 'transparent',
-                      borderColor: episode.watched
-                        ? theme.colors.success
-                        : theme.colors.borderStrong,
-                    },
-                  ]}
-                >
-                  {episode.watched ? (
-                    <Ionicons name="checkmark" size={15} color={theme.colors.background} />
-                  ) : null}
-                </View>
-                <View style={styles.episodeText}>
-                  <AppText
-                    variant="bodyStrong"
-                    color={episode.watched ? theme.colors.textSecondary : theme.colors.text}
-                    numberOfLines={2}
-                  >
-                    E{episode.episodeNumber}
-                    {episode.name ? ` · ${episode.name}` : ''}
-                  </AppText>
-                  <View style={styles.episodeMeta}>
-                    {episode.airDate ? (
-                      <AppText variant="caption" color={theme.colors.textMuted}>
-                        {aired ? 'Exibido em ' : 'Estreia em '}
-                        {formatShortDate(episode.airDate)}
-                      </AppText>
-                    ) : (
-                      <AppText variant="caption" color={theme.colors.textMuted}>
-                        Data de exibição desconhecida
-                      </AppText>
-                    )}
-                    {!aired ? <Badge label="Futuro" /> : null}
-                    {episode.watched && episode.watchedAt ? (
-                      <AppText variant="caption" color={theme.colors.textMuted}>
-                        Visto em {formatShortDate(episode.watchedAt)}
-                      </AppText>
-                    ) : null}
-                  </View>
-                </View>
-              </Pressable>
-              {isManual ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Editar episódio ${episode.episodeNumber}`}
-                  onPress={() => openEditEpisode(episode)}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.editButton, { opacity: pressed ? 0.6 : 1 }]}
-                >
-                  <Ionicons name="pencil-outline" size={17} color={theme.colors.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-          );
-        }}
+        renderItem={({ item: episode }) => (
+          <EpisodeListItem
+            episode={episode}
+            pending={pendingEpisodeId === episode.id}
+            disabled={busy}
+            onPress={() => setDetailEpisodeId(episode.id)}
+            onToggleWatched={() => toggleEpisode(episode)}
+          />
+        )}
       />
 
       <ModalSheet
         visible={editor !== null}
-        title={editor?.mode === 'add' ? 'Adicionar episódio' : 'Editar episódio'}
+        title="Adicionar episódio"
         onClose={() => {
           if (busy) return;
           setEditor(null);
@@ -497,26 +414,12 @@ export default function SeasonScreen() {
         footer={
           <View style={styles.modalFooter}>
             <Button
-              label={editor?.mode === 'add' ? 'Adicionar episódio' : 'Salvar alterações'}
+              label="Adicionar episódio"
               icon="save-outline"
               onPress={saveEpisode}
               loading={busy}
               fullWidth
             />
-            {editor?.mode === 'edit' && editor.episodeId ? (
-              <Button
-                label="Excluir episódio"
-                icon="trash-outline"
-                variant="danger"
-                size="sm"
-                onPress={() => {
-                  if (!editor.episodeId) return;
-                  setConfirmDeleteEpisode(editor.episodeId);
-                  setEditor(null);
-                }}
-                fullWidth
-              />
-            ) : null}
           </View>
         }
       >
@@ -528,8 +431,6 @@ export default function SeasonScreen() {
             setEditor((current) => (current ? { ...current, episodeNumber } : current))
           }
           keyboardType="number-pad"
-          editable={editor?.mode === 'add'}
-          helper={editor?.mode === 'edit' ? 'O número não pode ser alterado.' : undefined}
         />
         <Input
           label="Nome do episódio"
@@ -550,6 +451,23 @@ export default function SeasonScreen() {
           error={editorError}
         />
       </ModalSheet>
+
+      {episodeDetail && season && item ? (
+        <EpisodeDetailSheet
+          key={episodeDetail.id}
+          episode={episodeDetail}
+          mediaItemId={item.id}
+          seasonNumber={season.seasonNumber}
+          isManual={isManual}
+          onClose={() => setDetailEpisodeId(null)}
+          onToggleWatched={toggleEpisodeFromDetail}
+          onSave={saveEpisodeDetails}
+          onRequestDelete={() => {
+            setConfirmDeleteEpisode(episodeDetail.id);
+            setDetailEpisodeId(null);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         visible={confirmDeleteEpisode !== null}
@@ -637,45 +555,6 @@ const styles = StyleSheet.create({
   errorBox: {
     borderRadius: 12,
     padding: 12,
-  },
-  episodeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  episodeMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  checkbox: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  episodeText: {
-    flex: 1,
-    gap: 3,
-  },
-  episodeMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  editButton: {
-    width: 40,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   modalFooter: {
     gap: 8,

@@ -339,7 +339,9 @@ export function createTmdbClient(
     const detailsForSeasons = (primary.seasons?.length ?? 0) > 0 ? primary : (fallback ?? primary);
 
     const seasonSummaries = (detailsForSeasons.seasons ?? [])
-      .filter((season) => season.season_number >= 1 && (season.episode_count ?? 0) > 0)
+      // Temporada 0 (especiais) é carregada quando existir; temporadas sem
+      // episódios são ignoradas. A ordenação numérica coloca 0 antes de 1..N.
+      .filter((season) => season.season_number >= 0 && (season.episode_count ?? 0) > 0)
       .sort((a, b) => a.season_number - b.season_number);
 
     const seasons = await mapWithConcurrency(seasonSummaries, 4, async (summary) => {

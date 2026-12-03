@@ -95,6 +95,62 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    name: 'episódios enriquecidos',
+    statements: `
+      ALTER TABLE episodes ADD COLUMN user_rating REAL;
+      ALTER TABLE episodes ADD COLUMN notes TEXT;
+    `,
+  },
+  {
+    version: 3,
+    name: 'histórico de visualizações',
+    statements: `
+      CREATE TABLE IF NOT EXISTS watch_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        media_item_id INTEGER NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+        episode_id INTEGER REFERENCES episodes(id) ON DELETE CASCADE,
+        watched_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS ix_watch_history_media
+        ON watch_history(media_item_id);
+      CREATE INDEX IF NOT EXISTS ix_watch_history_episode
+        ON watch_history(episode_id);
+      CREATE INDEX IF NOT EXISTS ix_watch_history_watched_at
+        ON watch_history(watched_at DESC);
+
+      -- Backfill: cada episódio já assistido vira uma visualização inicial.
+      INSERT INTO watch_history (media_item_id, episode_id, watched_at, created_at)
+      SELECT s.media_item_id,
+             e.id,
+             COALESCE(e.watched_at, m.last_watched_at, m.date_added),
+             m.created_at
+        FROM episodes e
+        JOIN seasons s ON s.id = e.season_id
+        JOIN media_items m ON m.id = s.media_item_id
+       WHERE e.watched = 1
+         AND NOT EXISTS (
+           SELECT 1 FROM watch_history w WHERE w.episode_id = e.id
+         );
+
+      -- Backfill: filmes concluídos viram uma visualização na data de conclusão.
+      INSERT INTO watch_history (media_item_id, episode_id, watched_at, created_at)
+      SELECT m.id,
+             NULL,
+             COALESCE(m.completed_at, m.last_watched_at, m.date_added),
+             m.created_at
+        FROM media_items m
+       WHERE m.media_type = 'movie'
+         AND m.status = 'COMPLETED'
+         AND NOT EXISTS (
+           SELECT 1 FROM watch_history w
+            WHERE w.media_item_id = m.id AND w.episode_id IS NULL
+         );
+    `,
+  },
 ];
 
 export const LATEST_DB_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
