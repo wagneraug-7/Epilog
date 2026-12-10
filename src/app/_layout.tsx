@@ -72,7 +72,14 @@ function ThemedApp() {
           contentStyle: { backgroundColor: theme.colors.background },
           animation: 'slide_from_right',
         }}
-      />
+      >
+        <Stack.Screen name="leaderboard" options={{ title: 'Ranking' }} />
+        {/* Telas de detalhe mantêm o topo limpo: o título da obra aparece no corpo. */}
+        <Stack.Screen name="movie/[id]" options={{ title: '' }} />
+        <Stack.Screen name="series/[id]" options={{ title: '' }} />
+        <Stack.Screen name="series/[id]/season/[seasonId]" options={{ title: '' }} />
+        <Stack.Screen name="preview" options={{ title: '' }} />
+      </Stack>
     </>
   );
 }

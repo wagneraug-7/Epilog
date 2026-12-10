@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -9,11 +9,13 @@ import {
   findMediaByTmdbId,
 } from '@/database/repositories/mediaRepository';
 import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
+import { describeTmdbError } from '@/services/tmdb/client';
 import { useAsyncData, toErrorMessage } from '@/hooks/useAsyncData';
 import {
   createInputFromTmdbMovie,
   createInputFromTmdbSeries,
 } from '@/features/media/domain/tmdbImport';
+import { fetchImdbRating } from '@/services/imdb/cinemetaService';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { bumpLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -25,8 +27,10 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/EmptyState';
 import { StatusPicker } from '@/components/forms/StatusPicker';
+import { PreviewSeasonSection } from '@/components/media/PreviewSeasonSection';
 import { mediaTypeLabel } from '@/utils/format';
 import { formatRuntime } from '@/utils/date';
+import type { TmdbSeasonEpisode } from '@/services/tmdb/types';
 import type { LibraryStatus, MediaType } from '@/types/models';
 
 export default function PreviewScreen() {
@@ -63,15 +67,104 @@ export default function PreviewScreen() {
     return data.bundle.seasons.reduce((total, season) => total + season.episodes.length, 0);
   }, [data]);
 
+  const bundle = data?.bundle ?? null;
+
+  const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
+  const [episodesBySeason, setEpisodesBySeason] = useState<
+    Record<number, TmdbSeasonEpisode[]>
+  >({});
+  const [loadingSeason, setLoadingSeason] = useState<number | null>(null);
+  const [seasonErrors, setSeasonErrors] = useState<Record<number, string>>({});
+  const seasonRequestSeq = useRef(0);
+
+  /** Temporadas regulares em ordem crescente e a Temporada 0 (Especiais) no final. */
+  const orderedSeasons = useMemo(() => {
+    const summaries = bundle?.seasonSummaries ?? [];
+    const regular = summaries
+      .filter((season) => season.seasonNumber > 0)
+      .sort((a, b) => a.seasonNumber - b.seasonNumber);
+    const specials = summaries.filter((season) => season.seasonNumber === 0);
+    return [...regular, ...specials];
+  }, [bundle]);
+
+  // Trocar de título reinicia a expansão e os episódios já carregados.
+  useEffect(() => {
+    seasonRequestSeq.current += 1;
+    setExpandedSeason(null);
+    setEpisodesBySeason({});
+    setLoadingSeason(null);
+    setSeasonErrors({});
+  }, [tmdbId]);
+
+  const loadSeason = useCallback(
+    async (seasonNumber: number) => {
+      const seq = seasonRequestSeq.current + 1;
+      seasonRequestSeq.current = seq;
+      setLoadingSeason(seasonNumber);
+      setSeasonErrors((previous) => {
+        if (!(seasonNumber in previous)) return previous;
+        const next = { ...previous };
+        delete next[seasonNumber];
+        return next;
+      });
+      try {
+        const season = await client.getTmdbSeasonDetails(tmdbId, seasonNumber);
+        if (seasonRequestSeq.current !== seq) return;
+        setEpisodesBySeason((previous) => ({
+          ...previous,
+          [seasonNumber]: season.episodes,
+        }));
+      } catch (cause) {
+        if (seasonRequestSeq.current !== seq) return;
+        setSeasonErrors((previous) => ({
+          ...previous,
+          [seasonNumber]: describeTmdbError(cause),
+        }));
+      } finally {
+        if (seasonRequestSeq.current === seq) setLoadingSeason(null);
+      }
+    },
+    [client, tmdbId]
+  );
+
+  const toggleSeason = useCallback(
+    (seasonNumber: number) => {
+      if (expandedSeason === seasonNumber) {
+        setExpandedSeason(null);
+        return;
+      }
+      setExpandedSeason(seasonNumber);
+      if (episodesBySeason[seasonNumber] !== undefined) return;
+
+      // O pacote da série já baixou os episódios desta temporada pelo mesmo
+      // endpoint; exibir de imediato evita qualquer piscada de skeleton.
+      const bundled = bundle?.seasons.find(
+        (season) => season.seasonNumber === seasonNumber
+      );
+      if (bundled) {
+        setEpisodesBySeason((previous) => ({
+          ...previous,
+          [seasonNumber]: bundled.episodes,
+        }));
+        return;
+      }
+
+      void loadSeason(seasonNumber);
+    },
+    [bundle, episodesBySeason, expandedSeason, loadSeason]
+  );
+
   const add = async () => {
     if (!data) return;
     setSaving(true);
     setSaveError(null);
     try {
+      const tmdbDetails = data.movie ?? data.bundle?.media ?? null;
+      const imdbRating = await fetchImdbRating(tmdbDetails?.imdbId ?? null, mediaType);
       const input = data.movie
         ? createInputFromTmdbMovie(data.movie, status)
         : createInputFromTmdbSeries(data.bundle!, status);
-      const id = await createMediaItem(db, input);
+      const id = await createMediaItem(db, { ...input, imdbRating });
       bumpLibraryVersion();
       router.replace(
         mediaType === 'movie'
@@ -102,7 +195,7 @@ export default function PreviewScreen() {
   const details = data?.movie;
 
   return (
-    <DetailScreen onBack={() => router.back()} title="Adicionar título">
+    <DetailScreen onBack={() => router.back()}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -200,33 +293,6 @@ export default function PreviewScreen() {
               </View>
             ) : null}
 
-            {data.bundle ? (
-              <View
-                style={[
-                  styles.infoCard,
-                  { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-                ]}
-              >
-                <AppText variant="bodyStrong">
-                  {data.bundle.seasons.length}{' '}
-                  {data.bundle.seasons.length === 1 ? 'temporada' : 'temporadas'} ·{' '}
-                  {episodeCount} {episodeCount === 1 ? 'episódio' : 'episódios'}
-                </AppText>
-                <AppText variant="caption" color={theme.colors.textMuted}>
-                  Temporadas especiais não são importadas. Você poderá ajustar tudo depois.
-                </AppText>
-                {data.bundle.warnings.length > 0 ? (
-                  <View style={styles.warnings}>
-                    {data.bundle.warnings.map((warning) => (
-                      <AppText key={warning} variant="caption" color={theme.colors.warning}>
-                        {warning}
-                      </AppText>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-
             {data.existing ? null : (
               <>
                 <View style={styles.block}>
@@ -266,6 +332,59 @@ export default function PreviewScreen() {
                 />
               </>
             )}
+
+            {data.bundle ? (
+              <View style={styles.block}>
+                <View style={styles.sectionHeader}>
+                  <AppText variant="subtitle">Temporadas e episódios</AppText>
+                  <AppText variant="caption" color={theme.colors.textMuted}>
+                    {orderedSeasons.length}{' '}
+                    {orderedSeasons.length === 1 ? 'temporada' : 'temporadas'} ·{' '}
+                    {episodeCount} {episodeCount === 1 ? 'episódio' : 'episódios'}
+                  </AppText>
+                </View>
+                <AppText variant="caption" color={theme.colors.textMuted}>
+                  Toque em uma temporada para ver os episódios. Somente leitura: nada é
+                  adicionado à biblioteca até você confirmar.
+                </AppText>
+
+                {orderedSeasons.length > 0 ? (
+                  <View style={styles.seasonList}>
+                    {orderedSeasons.map((season) => (
+                      <PreviewSeasonSection
+                        key={season.seasonNumber}
+                        season={season}
+                        expanded={expandedSeason === season.seasonNumber}
+                        loading={loadingSeason === season.seasonNumber}
+                        error={seasonErrors[season.seasonNumber] ?? null}
+                        episodes={episodesBySeason[season.seasonNumber] ?? null}
+                        onToggle={() => toggleSeason(season.seasonNumber)}
+                        onRetry={() => void loadSeason(season.seasonNumber)}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <AppText variant="caption" color={theme.colors.textMuted}>
+                    O TMDB não cadastrou temporadas para esta série.
+                  </AppText>
+                )}
+
+                {data.bundle.warnings.length > 0 ? (
+                  <View style={styles.warnings}>
+                    {data.bundle.warnings.map((warning) => (
+                      <AppText key={warning} variant="caption" color={theme.colors.warning}>
+                        {warning}
+                      </AppText>
+                    ))}
+                  </View>
+                ) : null}
+
+                <AppText variant="caption" color={theme.colors.textMuted}>
+                  Temporadas sem episódios cadastrados no TMDB não são importadas. Você
+                  poderá ajustar tudo depois.
+                </AppText>
+              </View>
+            ) : null}
 
             <View style={styles.statusFooter}>
               <StatusBadge status={data.existing?.status ?? status} />
@@ -327,11 +446,16 @@ const styles = StyleSheet.create({
   block: {
     gap: 8,
   },
-  infoCard: {
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-    gap: 6,
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  seasonList: {
+    gap: 10,
+    marginTop: 2,
   },
   warnings: {
     gap: 4,

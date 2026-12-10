@@ -24,7 +24,15 @@ const MEDIA_WITH_PROGRESS_SELECT = `
          (SELECT COUNT(*)
             FROM episodes e
             JOIN seasons s ON s.id = e.season_id
-           WHERE s.media_item_id = m.id AND s.season_number > 0 AND e.watched = 1) AS watched_episode_count
+           WHERE s.media_item_id = m.id AND s.season_number > 0 AND e.watched = 1) AS watched_episode_count,
+         (SELECT AVG(e.user_rating)
+            FROM episodes e
+            JOIN seasons s ON s.id = e.season_id
+           WHERE s.media_item_id = m.id AND e.user_rating IS NOT NULL) AS episode_average_rating,
+         (SELECT COUNT(e.user_rating)
+            FROM episodes e
+            JOIN seasons s ON s.id = e.season_id
+           WHERE s.media_item_id = m.id AND e.user_rating IS NOT NULL) AS rated_episode_count
     FROM media_items m
 `;
 
@@ -188,8 +196,9 @@ export async function createMediaItem(
         `INSERT INTO media_items
           (tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
            genres, runtime, status, production_status, total_seasons, is_manual, date_added,
-           completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
+           imdb_id, imdb_rating)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.tmdbId ?? null,
           input.mediaType,
@@ -211,6 +220,8 @@ export async function createMediaItem(
           input.metadataUpdatedAt ?? null,
           timestamp,
           timestamp,
+          input.imdbId ?? null,
+          input.imdbRating ?? null,
         ]
       );
 
@@ -271,6 +282,53 @@ export async function updateMediaStatus(
       await appendMovieWatchEntryTx(db, id, completedAt);
     }
   });
+}
+
+/**
+ * Salva a avaliação pessoal (0.1–10.0) e as anotações gerais de um título.
+ * Campos omitidos permanecem como estão; `null` limpa o valor.
+ */
+export async function updateMediaReview(
+  db: SqlExecutor,
+  mediaItemId: number,
+  review: { userRating?: number | null; notes?: string | null }
+): Promise<void> {
+  const { userRating, notes } = review;
+  if (userRating === undefined && notes === undefined) return;
+
+  let normalizedRating: number | null | undefined;
+  if (userRating === undefined) {
+    normalizedRating = undefined;
+  } else if (userRating === null) {
+    normalizedRating = null;
+  } else {
+    if (!Number.isFinite(userRating) || userRating < 0.1 || userRating > 10) {
+      throw new Error('A nota deve estar entre 0,1 e 10,0.');
+    }
+    normalizedRating = Math.round(userRating * 10) / 10;
+  }
+
+  const normalizedNotes =
+    notes === undefined ? undefined : notes === null ? null : notes.trim() || null;
+
+  const assignments: string[] = [];
+  const params: (string | number | null)[] = [];
+  if (normalizedRating !== undefined) {
+    assignments.push('user_rating = ?');
+    params.push(normalizedRating);
+  }
+  if (normalizedNotes !== undefined) {
+    assignments.push('notes = ?');
+    params.push(normalizedNotes);
+  }
+
+  assignments.push('updated_at = ?');
+  params.push(nowIso());
+
+  await db.runAsync(
+    `UPDATE media_items SET ${assignments.join(', ')} WHERE id = ?`,
+    [...params, mediaItemId]
+  );
 }
 
 export async function setCompletedAt(

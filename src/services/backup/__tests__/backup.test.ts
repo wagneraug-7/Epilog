@@ -1,6 +1,7 @@
 import {
   createMediaItem,
   getMediaItem,
+  updateMediaReview,
   updateMediaStatus,
 } from '@/database/repositories/mediaRepository';
 import {
@@ -140,26 +141,26 @@ describe('backup', () => {
     }
   });
 
-  it('exporta avaliação e anotações de episódios no backup v3', async () => {
+  it('exporta avaliação e anotações de episódios no backup v4', async () => {
     const source = await createMigratedDatabase();
     const target = await createMigratedDatabase();
     try {
       const { seriesId } = await seedLibrary(source);
       const episodes = await getSeriesEpisodes(source, seriesId);
       await updateEpisode(source, episodes[1]!.id, {
-        userRating: 4.5,
+        userRating: 8.5,
         notes: 'Anotação exportada',
       });
 
       const backup = await exportBackup(source, '1.0.0');
-      expect(backup.version).toBe(3);
+      expect(backup.version).toBe(5);
       expect(backup.version).toBe(BACKUP_VERSION);
 
       const exported = backup.items
         .find((item) => item.mediaType === 'series')
         ?.seasons[0]?.episodes.find((episode) => episode.episodeNumber === 2);
       expect(exported).toMatchObject({
-        userRating: 4.5,
+        userRating: 8.5,
         notes: 'Anotação exportada',
       });
 
@@ -169,8 +170,186 @@ describe('backup', () => {
       );
       const restored = await getSeriesEpisodes(target, restoredSeries!.id);
       const restoredEpisode = restored.find((episode) => episode.episodeNumber === 2);
-      expect(restoredEpisode?.userRating).toBe(4.5);
+      expect(restoredEpisode?.userRating).toBe(8.5);
       expect(restoredEpisode?.notes).toBe('Anotação exportada');
+    } finally {
+      source.close();
+      target.close();
+    }
+  });
+
+  it('exporta e restaura avaliação e anotações do título no backup v4', async () => {
+    const source = await createMigratedDatabase();
+    const target = await createMigratedDatabase();
+    try {
+      const { movieId, seriesId } = await seedLibrary(source);
+      await updateMediaReview(source, movieId, {
+        userRating: 9.5,
+        notes: 'Resenha do filme',
+      });
+      await updateMediaReview(source, seriesId, {
+        userRating: 8.8,
+        notes: 'Resenha da série',
+      });
+
+      const backup = await exportBackup(source, '1.2.0');
+      const movie = backup.items.find((item) => item.mediaType === 'movie');
+      const series = backup.items.find((item) => item.mediaType === 'series');
+      expect(movie).toMatchObject({ userRating: 9.5, notes: 'Resenha do filme' });
+      expect(series).toMatchObject({ userRating: 8.8, notes: 'Resenha da série' });
+
+      await importBackup(target, backup);
+      const restoredMovie = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Matrix'"
+      );
+      const restoredSeries = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Breaking Bad'"
+      );
+
+      expect(await getMediaItem(target, restoredMovie!.id)).toMatchObject({
+        userRating: 9.5,
+        notes: 'Resenha do filme',
+      });
+      expect(await getMediaItem(target, restoredSeries!.id)).toMatchObject({
+        userRating: 8.8,
+        notes: 'Resenha da série',
+      });
+    } finally {
+      source.close();
+      target.close();
+    }
+  });
+
+  it('exporta e restaura a nota IMDb no backup v5', async () => {
+    const source = await createMigratedDatabase();
+    const target = await createMigratedDatabase();
+    try {
+      const { movieId } = await seedLibrary(source);
+      await source.runAsync(
+        "UPDATE media_items SET imdb_id = 'tt0133093', imdb_rating = 8.7 WHERE id = ?",
+        [movieId]
+      );
+
+      const backup = await exportBackup(source, '1.3.0');
+      expect(backup.version).toBe(5);
+      const movie = backup.items.find((item) => item.mediaType === 'movie');
+      expect(movie).toMatchObject({ imdbId: 'tt0133093', imdbRating: 8.7 });
+
+      await importBackup(target, backup);
+      const restored = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Matrix'"
+      );
+      expect(await getMediaItem(target, restored!.id)).toMatchObject({
+        imdbId: 'tt0133093',
+        imdbRating: 8.7,
+      });
+    } finally {
+      source.close();
+      target.close();
+    }
+  });
+
+  it('normaliza imdbId e imdbRating para null em backups v1–v4', () => {
+    for (const version of [1, 2, 3, 4]) {
+      const normalized = validateBackup({
+        format: BACKUP_FORMAT,
+        version,
+        items: [
+          {
+            mediaType: 'movie',
+            title: `Filme v${version}`,
+            status: 'COMPLETED',
+            seasons: [],
+          },
+        ],
+      });
+      expect(normalized.items[0]).toMatchObject({ imdbId: null, imdbRating: null });
+    }
+  });
+
+  it('converte notas de episódios de backups v1–v3 para a escala de 10', async () => {
+    const target = await createMigratedDatabase();
+    try {
+      const legacy = {
+        format: BACKUP_FORMAT,
+        version: 3,
+        app: 'Epilog',
+        appVersion: '1.0.0',
+        exportedAt: '2024-01-01T00:00:00.000Z',
+        items: [
+          {
+            mediaType: 'series',
+            title: 'Série com notas v3',
+            status: 'WATCHING',
+            seasons: [
+              {
+                seasonNumber: 1,
+                episodes: [
+                  {
+                    episodeNumber: 1,
+                    userRating: 4.5,
+                    watched: false,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      await importBackupFromJson(target, JSON.stringify(legacy));
+      const series = await target.getFirstAsync<{ id: number }>(
+        "SELECT id FROM media_items WHERE title = 'Série com notas v3'"
+      );
+      const [episode] = await getSeriesEpisodes(target, series!.id);
+      expect(episode?.userRating).toBe(9);
+
+      const parsed = validateBackup(legacy);
+      expect(parsed.items[0]?.seasons[0]?.episodes[0]?.userRating).toBe(9);
+
+      // Backups v4 já usam a escala unificada e não são convertidos.
+      const v4 = validateBackup({ ...legacy, version: 4 });
+      expect(v4.items[0]?.seasons[0]?.episodes[0]?.userRating).toBe(4.5);
+    } finally {
+      target.close();
+    }
+  });
+
+  it('preserva avaliação e anotações locais do título ao mesclar', async () => {
+    const source = await createMigratedDatabase();
+    const target = await createMigratedDatabase();
+    try {
+      const { movieId } = await seedLibrary(source);
+      await updateMediaReview(source, movieId, {
+        userRating: 7,
+        notes: 'Nota do backup',
+      });
+      const backup = await exportBackup(source, '1.2.0');
+
+      const existingId = await createMediaItem(target, {
+        tmdbId: 603,
+        mediaType: 'movie',
+        title: 'Matrix',
+        releaseYear: 1999,
+        status: 'COMPLETED',
+      });
+      await updateMediaReview(target, existingId, {
+        userRating: 3,
+        notes: 'Nota local',
+      });
+
+      await importBackup(target, backup);
+
+      const after = await getMediaItem(target, existingId);
+      expect(after?.userRating).toBe(3);
+      expect(after?.notes).toBe('Nota local');
+
+      // Campos vazios no aparelho são preenchidos pelo backup.
+      await updateMediaReview(target, existingId, { userRating: null, notes: null });
+      await importBackup(target, backup);
+      const filled = await getMediaItem(target, existingId);
+      expect(filled?.userRating).toBe(7);
+      expect(filled?.notes).toBe('Nota do backup');
     } finally {
       source.close();
       target.close();
@@ -264,7 +443,7 @@ describe('backup', () => {
     }
   });
 
-  it('exporta múltiplos rewatches de filme e episódio no backup v3', async () => {
+  it('exporta múltiplos rewatches de filme e episódio no backup v4', async () => {
     const source = await createMigratedDatabase();
     try {
       const { movieId, seriesId } = await seedLibrary(source);
@@ -281,7 +460,7 @@ describe('backup', () => {
       });
 
       const backup = await exportBackup(source, '1.0.0');
-      expect(backup.version).toBe(3);
+      expect(backup.version).toBe(5);
 
       const movie = backup.items.find((item) => item.mediaType === 'movie');
       expect(movie?.watchHistory?.map((entry) => entry.watchedAt)).toEqual([

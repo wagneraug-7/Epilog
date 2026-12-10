@@ -7,9 +7,9 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 ```json
 {
   "format": "epilog-backup",
-  "version": 3,
+  "version": 5,
   "app": "Epilog",
-  "appVersion": "1.1.0",
+  "appVersion": "1.2.0",
   "exportedAt": "2026-12-01T12:00:00.000Z",
   "items": [
     {
@@ -31,6 +31,10 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
       "lastActivityAt": "2026-11-30T21:40:00.000Z",
       "lastWatchedAt": "2026-11-30T21:40:00.000Z",
       "metadataUpdatedAt": "2026-11-25T10:00:00.000Z",
+      "userRating": 9.5,
+      "notes": "Uma das melhores séries que já assisti.",
+      "imdbId": "tt0944947",
+      "imdbRating": 9.2,
       "seasons": [
         {
           "seasonNumber": 1,
@@ -48,7 +52,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
               "airDate": "2011-04-17",
               "runtime": 62,
               "stillPath": "/…jpg",
-              "userRating": 4.5,
+              "userRating": 9.0,
               "notes": "Revi este episódio com a família.",
               "watched": true,
               "watchedAt": "2026-11-21T20:10:00.000Z",
@@ -76,7 +80,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | Campo | Regra |
 | --- | --- |
 | `format` | Deve ser exatamente `epilog-backup`. |
-| `version` | Inteiro; versões suportadas: `1` (legado), `2` e `3` (atual). |
+| `version` | Inteiro; versões suportadas: `1` (legado), `2`, `3`, `4` e `5` (atual). |
 | `app` | Deve ser `Epilog`. |
 | `appVersion` | String com a versão do app que exportou. |
 | `exportedAt` | Data/hora ISO 8601 da exportação. |
@@ -104,6 +108,10 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | `lastActivityAt` | data ISO | — |
 | `lastWatchedAt` | data ISO ou `null` | — |
 | `metadataUpdatedAt` | data ISO ou `null` | — |
+| `userRating` | número ou `null` | Avaliação pessoal de 0,1 a 10,0 (v4+). |
+| `notes` | string ou `null` | Resenha ou anotações pessoais do título (v4+). |
+| `imdbId` | string ou `null` | Identificador IMDb, como `tt0944947` (v5+). |
+| `imdbRating` | número ou `null` | Nota IMDb de 0,1 a 10,0 (v5+). |
 | `seasons` | lista de temporadas | Ignorada/o vazia para filmes. |
 | `watchHistory` | lista de visualizações | Filmes, v3+. Ver seção abaixo. |
 
@@ -130,7 +138,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | `airDate` | `AAAA-MM-DD` ou `null` |
 | `runtime` | inteiro ou `null` |
 | `stillPath` | string ou `null` |
-| `userRating` | número ou `null` (0,5 a 5,0; opcional em backups v1) |
+| `userRating` | número ou `null` (0,1 a 10,0; opcional em backups v1) |
 | `notes` | string ou `null` (opcional em backups v1) |
 | `watched` | booleano |
 | `watchedAt` | data ISO ou `null` (obrigatória quando `watched` for `true`) |
@@ -157,7 +165,11 @@ Backups **v1** e **v2** não possuem esse campo. Nesses casos, a importação ge
 - episódios com `watched: true` usam `watchedAt`;
 - filmes com `status: "COMPLETED"` usam `completedAt`.
 
-Backups **v1** não possuem `userRating` nem `notes`; a importação os trata como `null`. Backups **v2** podem trazer os dois campos.
+Backups **v1** não possuem `userRating` nem `notes`; a importação os trata como `null`. Backups **v2** e **v3** podem trazer os dois campos para episódios.
+
+A partir da versão **4**, o backup também inclui `userRating` e `notes` no próprio título (`items[]`), com a mesma escala de 10 pontos. Notas de episódios salvas em backups **v1–v3** usavam a escala 0,5–5,0 e são convertidas automaticamente (`valor × 2`) durante a validação. Backups v4 já usam 0,1–10,0 e não são convertidos.
+
+A partir da versão **5**, o backup inclui `imdbId` e `imdbRating` no título. Em backups **v1–v4** os dois campos são normalizados para `null`. Na mesclagem, apenas valores ausentes no banco local são preenchidos, então uma nota IMDb já salva nunca é apagada por um backup mais antigo.
 
 ## Limites de segurança
 
@@ -170,12 +182,12 @@ Backups **v1** não possuem `userRating` nem `notes`; a importação os trata co
 
 1. O arquivo é validado por completo; se algo estiver inválido, nada é importado.
 2. Toda a importação ocorre em uma única transação. Se qualquer título falhar no meio do processo, o banco volta ao estado anterior.
-3. **Filmes já existentes** na biblioteca não são duplicados; metadados ausentes são preenchidos e o histórico de visualizações é mesclado.
+3. **Filmes já existentes** na biblioteca não são duplicados; metadados ausentes são preenchidos, a avaliação e as anotações do título completam campos vazios e o histórico de visualizações é mesclado.
 4. **Séries já existentes** são mescladas:
    - o status atual do título **não** é sobrescrito;
    - temporadas e episódios ausentes são criados;
    - episódios marcados como assistidos no backup são marcados como assistidos (com a data original), mas **nunca** desmarcam um episódio já assistido;
-   - `userRating` e `notes` são importados para episódios novos; em episódios existentes, o backup apenas **preenche campos vazios**, preservando avaliação e anotações já gravadas no aparelho;
+   - `userRating` e `notes` do título e dos episódios são importados para registros novos; em registros existentes, o backup apenas **preenche campos vazios**, preservando avaliação e anotações já gravadas no aparelho;
    - anotações de data de exibição e metadados ausentes são preenchidas quando possível.
 5. **Histórico de visualizações**:
    - backups v3 restauram as entradas de `watchHistory` de filmes e episódios;

@@ -200,6 +200,21 @@ describe('cliente TMDB', () => {
     expect(details.genres).toEqual(['Ação']);
   });
 
+  it('solicita external_ids e mapeia o imdb_id do TMDB', async () => {
+    const fetchImpl = createFetchMock((url) => {
+      expect(url.searchParams.get('append_to_response')).toBe('external_ids');
+      return jsonResponse({
+        id: 603,
+        title: 'Matrix',
+        overview: 'Um hacker descobre a verdade.',
+        external_ids: { imdb_id: 'tt0133093' },
+      });
+    });
+
+    const details = await clientWith(db, fetchImpl).getMovieDetails(603);
+    expect(details.imdbId).toBe('tt0133093');
+  });
+
   it('carrega temporadas de séries incluindo especiais e tolera temporada indisponível', async () => {
     const fetchImpl = createFetchMock((url) => {
       if (url.pathname === '/3/tv/1396') {
@@ -308,6 +323,137 @@ describe('cliente TMDB', () => {
     });
     expect(bundle.warnings).toHaveLength(1);
     expect(bundle.warnings[0]).toMatch(/temporada 2/i);
+    expect(bundle.seasonSummaries.map((season) => season.seasonNumber)).toEqual([0, 1, 2, 3]);
+    expect(bundle.seasonSummaries[3]).toMatchObject({
+      seasonNumber: 3,
+      name: 'Temporada vazia',
+      episodeCount: 0,
+    });
+  });
+
+  it('carrega episódios de uma temporada e reaproveita o cache da sessão', async () => {
+    let calls = 0;
+    const fetchImpl = createFetchMock((url) => {
+      calls += 1;
+      expect(url.pathname).toBe('/3/tv/1396/season/1');
+      expect(url.searchParams.get('language')).toBe('pt-BR');
+      return jsonResponse({
+        season_number: 1,
+        name: 'Temporada 1',
+        overview: 'Primeira temporada',
+        episodes: [
+          {
+            id: 10,
+            episode_number: 1,
+            name: 'Piloto',
+            overview: 'Começo',
+            air_date: '2008-01-20',
+            runtime: 58,
+            still_path: '/still1.jpg',
+          },
+          {
+            id: 11,
+            episode_number: 2,
+            name: '   ',
+            overview: '',
+            air_date: null,
+            runtime: null,
+            still_path: null,
+          },
+        ],
+      });
+    });
+
+    const client = clientWith(db, fetchImpl);
+    const first = await client.getTmdbSeasonDetails(1396, 1);
+    const second = await client.getTmdbSeasonDetails(1396, 1);
+
+    expect(calls).toBe(1);
+    expect(second).toBe(first);
+    expect(first).toMatchObject({
+      seasonNumber: 1,
+      name: 'Temporada 1',
+      overview: 'Primeira temporada',
+    });
+    expect(first.episodes).toHaveLength(2);
+    expect(first.episodes[0]).toMatchObject({
+      episodeNumber: 1,
+      tmdbId: 10,
+      name: 'Piloto',
+      overview: 'Começo',
+      airDate: '2008-01-20',
+      runtime: 58,
+      stillPath: '/still1.jpg',
+    });
+    expect(first.episodes[1]).toMatchObject({
+      episodeNumber: 2,
+      tmdbId: 11,
+      name: null,
+      overview: null,
+      airDate: null,
+      runtime: null,
+      stillPath: null,
+    });
+  });
+
+  it('busca a sinopse da temporada no idioma original quando vazia', async () => {
+    const languages: string[] = [];
+    const fetchImpl = createFetchMock((url) => {
+      const language = url.searchParams.get('language') ?? '';
+      languages.push(language);
+      if (language === 'pt-BR') {
+        return jsonResponse({
+          season_number: 2,
+          name: 'Temporada 2',
+          overview: '   ',
+          episodes: [],
+        });
+      }
+      return jsonResponse({
+        season_number: 2,
+        name: 'Season 2',
+        overview: 'Second season',
+        episodes: [],
+      });
+    });
+
+    const season = await clientWith(db, fetchImpl).getTmdbSeasonDetails(1396, 2);
+    expect(languages).toEqual(['pt-BR', 'en-US']);
+    expect(season.name).toBe('Temporada 2');
+    expect(season.overview).toBe('Second season');
+    expect(season.episodes).toEqual([]);
+  });
+
+  it('remove do cache temporadas que falharam para permitir nova tentativa', async () => {
+    let calls = 0;
+    const fetchImpl = createFetchMock(() => {
+      calls += 1;
+      if (calls === 1) return jsonResponse({}, 500);
+      return jsonResponse({
+        season_number: 3,
+        name: 'Temporada 3',
+        overview: 'Temporada final',
+        episodes: [
+          {
+            id: 30,
+            episode_number: 1,
+            name: 'Retorno',
+            air_date: '2010-01-01',
+            runtime: 45,
+            still_path: null,
+          },
+        ],
+      });
+    });
+
+    const client = clientWith(db, fetchImpl);
+    await expect(client.getTmdbSeasonDetails(1396, 3)).rejects.toMatchObject({
+      kind: 'http',
+      status: 500,
+    });
+    const retry = await client.getTmdbSeasonDetails(1396, 3);
+    expect(retry.episodes).toHaveLength(1);
+    expect(calls).toBe(2);
   });
 
   it('valida a chave consultando a configuração do TMDB', async () => {

@@ -32,11 +32,23 @@ export interface MediaItem {
   metadataUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Avaliação pessoal do título, de 0.1 a 10.0. */
+  userRating: number | null;
+  /** Resenha ou anotações pessoais sobre o título. */
+  notes: string | null;
+  /** Identificador IMDb (ex.: `tt0133093`), quando disponível via TMDB. */
+  imdbId: string | null;
+  /** Nota IMDb (0.1–10.0) obtida pelo Cinemeta, quando disponível. */
+  imdbRating: number | null;
 }
 
 export interface MediaItemWithProgress extends MediaItem {
   episodeCount: number;
   watchedEpisodeCount: number;
+  /** Média das avaliações dos episódios da série, de 0.1 a 10.0. */
+  episodeAverageRating: number | null;
+  /** Quantidade de episódios da série que possuem avaliação. */
+  ratedEpisodeCount: number;
 }
 
 export interface Season {
@@ -69,7 +81,7 @@ export interface Episode {
   stillPath: string | null;
   watched: boolean;
   watchedAt: string | null;
-  /** Avaliação pessoal do episódio, de 0.5 a 5.0 (meia estrela). */
+  /** Avaliação pessoal do episódio, de 0.1 a 10.0. */
   userRating: number | null;
   /** Anotações pessoais sobre o episódio. */
   notes: string | null;
@@ -123,6 +135,10 @@ export interface CreateMediaInput {
   dateAdded?: string;
   completedAt?: string | null;
   metadataUpdatedAt?: string | null;
+  /** Identificador IMDb vindo do TMDB (ex.: `tt0133093`). */
+  imdbId?: string | null;
+  /** Nota IMDb enriquecida pelo Cinemeta. */
+  imdbRating?: number | null;
   seasons?: GeneratedSeason[];
 }
 
@@ -136,6 +152,8 @@ export interface UpdateMediaMetadataInput {
   runtime?: number | null;
   productionStatus?: string | null;
   totalSeasons?: number | null;
+  imdbId?: string | null;
+  imdbRating?: number | null;
   seasons?: GeneratedSeason[];
 }
 

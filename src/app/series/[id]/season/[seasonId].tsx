@@ -52,7 +52,7 @@ export default function SeasonScreen() {
   const validIds =
     Number.isInteger(seriesId) && seriesId > 0 && Number.isInteger(seasonId) && seasonId > 0;
 
-  const { data, loading, error, refresh } = useAsyncData(
+  const { data, loading, refreshing, error, refresh } = useAsyncData(
     async () => {
       if (!validIds) throw new Error('Temporada inválida.');
       const [item, season] = await Promise.all([
@@ -90,7 +90,7 @@ export default function SeasonScreen() {
   const nextEpisodeNumber =
     episodes.length > 0 ? Math.max(...episodes.map((episode) => episode.episodeNumber)) + 1 : 1;
 
-  const refreshControl = useRefreshControl(loading && data !== null, refresh);
+  const refreshControl = useRefreshControl(refreshing, refresh);
 
   const toggleEpisode = async (episode: Episode) => {
     if (pendingEpisodeId !== null) return;
@@ -100,7 +100,6 @@ export default function SeasonScreen() {
     try {
       await setEpisodeWatched(db, episode.id, !episode.watched);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -116,7 +115,6 @@ export default function SeasonScreen() {
     try {
       await setSeasonWatched(db, season.id, !allWatched);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -142,7 +140,6 @@ export default function SeasonScreen() {
         setActionInfo('Todos os episódios anteriores já estavam assistidos.');
       }
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -183,7 +180,6 @@ export default function SeasonScreen() {
       });
       setEditor(null);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       if (cause instanceof DuplicateEpisodeError) {
         setEditorError(cause.message);
@@ -201,7 +197,6 @@ export default function SeasonScreen() {
     if (!episodeDetail) return;
     await updateEpisode(db, episodeDetail.id, patch);
     bumpLibraryVersion();
-    refresh();
     setDetailEpisodeId(null);
   };
 
@@ -209,7 +204,6 @@ export default function SeasonScreen() {
     if (!episodeDetail) return;
     await setEpisodeWatched(db, episodeDetail.id, !episodeDetail.watched, watchedAt);
     bumpLibraryVersion();
-    refresh();
   };
 
   const removeEpisode = async () => {
@@ -221,7 +215,6 @@ export default function SeasonScreen() {
       setConfirmDeleteEpisode(null);
       setEditor(null);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -235,7 +228,6 @@ export default function SeasonScreen() {
   return (
     <DetailScreen
       onBack={() => router.back()}
-      title={season?.name ?? `Temporada ${season?.seasonNumber ?? ''}`}
       headerRight={
         isManual ? (
           <Button
@@ -253,6 +245,7 @@ export default function SeasonScreen() {
         keyExtractor={(episode) => String(episode.id)}
         refreshControl={refreshControl}
         showsVerticalScrollIndicator={false}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         contentContainerStyle={styles.content}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={

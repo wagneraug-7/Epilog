@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/ThemeProvider';
 import { formatRuntime, formatShortDate, isEpisodeAired } from '@/utils/date';
+import { formatUserRating } from '@/utils/format';
 import type { Episode } from '@/types/models';
 import { AppText } from '@/components/ui/AppText';
 import { EpisodeStill } from '@/components/ui/EpisodeStill';
@@ -30,7 +31,7 @@ export function EpisodeListItem({
     ? `${aired ? 'Exibido em' : 'Estreia em'} ${formatShortDate(episode.airDate)}`
     : 'Data de exibição desconhecida';
   const ratingLabel =
-    episode.userRating !== null ? String(episode.userRating).replace('.', ',') : null;
+    episode.userRating !== null ? formatUserRating(episode.userRating) : null;
 
   return (
     <View
@@ -84,7 +85,7 @@ export function EpisodeListItem({
                 <View style={[styles.tag, { backgroundColor: theme.colors.starSoft }]}>
                   <Ionicons name="star" size={11} color={theme.colors.star} />
                   <AppText variant="label" color={theme.colors.star} style={styles.tagText}>
-                    {ratingLabel}
+                    {ratingLabel}/10
                   </AppText>
                 </View>
               ) : null}

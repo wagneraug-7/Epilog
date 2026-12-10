@@ -8,6 +8,7 @@ import {
   DuplicateMediaError,
   getMediaItem,
   getNextEpisodes,
+  updateMediaReview,
   updateMediaStatus,
 } from '@/database/repositories/mediaRepository';
 import {
@@ -428,9 +429,9 @@ describe('repositório de séries', () => {
     }
   });
 
-  it('aplica as migrações v2 e v3 com as colunas e tabela esperadas', async () => {
-    expect(LATEST_DB_VERSION).toBe(3);
-    expect(await getUserVersion(db)).toBe(3);
+  it('aplica as migrações v2–v5 com as colunas e tabela esperadas', async () => {
+    expect(LATEST_DB_VERSION).toBe(5);
+    expect(await getUserVersion(db)).toBe(5);
 
     const columns = await db.getAllAsync<{ name: string; type: string }>(
       'PRAGMA table_info(episodes)'
@@ -439,6 +440,17 @@ describe('repositório de séries', () => {
 
     expect(byName.get('user_rating')).toBe('REAL');
     expect(byName.get('notes')).toBe('TEXT');
+
+    const mediaColumns = await db.getAllAsync<{ name: string; type: string }>(
+      'PRAGMA table_info(media_items)'
+    );
+    const mediaByName = new Map(
+      mediaColumns.map((column) => [column.name, column.type])
+    );
+    expect(mediaByName.get('user_rating')).toBe('REAL');
+    expect(mediaByName.get('notes')).toBe('TEXT');
+    expect(mediaByName.get('imdb_id')).toBe('TEXT');
+    expect(mediaByName.get('imdb_rating')).toBe('REAL');
 
     const watchColumns = await db.getAllAsync<{ name: string; type: string }>(
       'PRAGMA table_info(watch_history)'
@@ -473,7 +485,7 @@ describe('repositório de séries', () => {
         [season.lastInsertRowId, 'Episódio legado']
       );
 
-      expect(await migrate(legacy)).toBe(3);
+      expect(await migrate(legacy)).toBe(5);
 
       const episode = await legacy.getFirstAsync<{
         name: string;
@@ -486,7 +498,51 @@ describe('repositório de séries', () => {
         user_rating: null,
         notes: null,
       });
-      expect(await getUserVersion(legacy)).toBe(3);
+      expect(await getUserVersion(legacy)).toBe(5);
+    } finally {
+      legacy.close();
+    }
+  });
+
+  it('migra para a v4 convertendo notas antigas de episódios para a escala de 10', async () => {
+    const legacy = createNodeDatabase();
+    try {
+      await legacy.execAsync(MIGRATIONS[0]!.statements);
+      await legacy.execAsync(MIGRATIONS[1]!.statements);
+      await legacy.execAsync(MIGRATIONS[2]!.statements);
+      await legacy.execAsync('PRAGMA user_version = 3');
+
+      const timestamp = '2020-01-01T00:00:00.000Z';
+      const media = await legacy.runAsync(
+        `INSERT INTO media_items (media_type, title, date_added, last_activity_at, created_at, updated_at)
+         VALUES ('series', 'Série com notas antigas', ?, ?, ?, ?)`,
+        [timestamp, timestamp, timestamp, timestamp]
+      );
+      const season = await legacy.runAsync(
+        'INSERT INTO seasons (media_item_id, season_number) VALUES (?, 1)',
+        [media.lastInsertRowId]
+      );
+      for (const [episodeNumber, rating] of [
+        [1, 4.5],
+        [2, 3.3],
+        [3, 6],
+        [4, null],
+      ] as const) {
+        await legacy.runAsync(
+          'INSERT INTO episodes (season_id, episode_number, user_rating) VALUES (?, ?, ?)',
+          [season.lastInsertRowId, episodeNumber, rating]
+        );
+      }
+
+      expect(await migrate(legacy)).toBe(5);
+      expect(await getUserVersion(legacy)).toBe(5);
+
+      const ratings = await legacy.getAllAsync<{
+        episode_number: number;
+        user_rating: number | null;
+      }>('SELECT episode_number, user_rating FROM episodes ORDER BY episode_number');
+
+      expect(ratings.map((row) => row.user_rating)).toEqual([9, 6.6, 6, null]);
     } finally {
       legacy.close();
     }
@@ -516,6 +572,16 @@ describe('repositório de séries', () => {
     const cleared = await getEpisodeById(db, episode!.id);
     expect(cleared?.userRating).toBeNull();
     expect(cleared?.notes).toBeNull();
+
+    await updateEpisode(db, episode!.id, { userRating: 9.47 });
+    expect((await getEpisodeById(db, episode!.id))?.userRating).toBe(9.5);
+
+    await expect(
+      updateEpisode(db, episode!.id, { userRating: 10.1 })
+    ).rejects.toThrow(/0,1 e 10,0/);
+    await expect(updateEpisode(db, episode!.id, { userRating: 0 })).rejects.toThrow(
+      /0,1 e 10,0/
+    );
   });
 
   it('permite enriquecer episódio de série manual', async () => {
@@ -553,6 +619,11 @@ describe('repositório de séries', () => {
     expect(seasonTwoEpisode).toBeDefined();
     await updateEpisode(db, seasonTwoEpisode!.id, { userRating: 3 });
 
+    await updateMediaReview(db, mediaId, {
+      userRating: 8.5,
+      notes: 'Resenha da série',
+    });
+
     await refreshSeriesMetadata(db, mediaId, {
       seasons: [
         {
@@ -583,6 +654,10 @@ describe('repositório de séries', () => {
     expect(seasonTwoAfter).toHaveLength(3);
     expect(seasonTwoAfter[0]?.userRating).toBe(3);
     expect((await getSeasonsWithProgress(db, mediaId)).map((s) => s.seasonNumber)).toEqual([1, 2]);
+
+    const mediaAfter = await getMediaItem(db, mediaId);
+    expect(mediaAfter?.userRating).toBe(8.5);
+    expect(mediaAfter?.notes).toBe('Resenha da série');
   });
 });
 

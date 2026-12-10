@@ -3,6 +3,7 @@ import {
   deleteWatchEntry,
   getEpisodeWatchHistory,
   getMediaWatchHistory,
+  getMovieWatchCounts,
   getRecentWatchHistory,
   updateWatchEntryDate,
 } from '@/database/repositories/watchHistoryRepository';
@@ -117,8 +118,8 @@ describe('repositório de histórico de visualizações', () => {
         [added, '2023-07-01T00:00:00.000Z', added, added, added]
       );
 
-      expect(await migrate(legacy)).toBe(3);
-      expect(await getUserVersion(legacy)).toBe(3);
+      expect(await migrate(legacy)).toBe(5);
+      expect(await getUserVersion(legacy)).toBe(5);
 
       const history = await legacy.getAllAsync<{
         media_item_id: number;
@@ -214,6 +215,32 @@ describe('repositório de histórico de visualizações', () => {
     expect((await getMediaItem(db, mediaId))?.lastWatchedAt).toBe(
       '2024-03-01T00:00:00.000Z'
     );
+  });
+
+  it('conta visualizações de filmes por título, ignorando episódios', async () => {
+    const firstMovie = await createMovie(db, 'Filme A');
+    const secondMovie = await createMovie(db, 'Filme B');
+    const seriesId = await createSeries(db);
+    const episode = await firstEpisode(db, seriesId);
+
+    await addWatchEntry(db, {
+      mediaItemId: firstMovie,
+      watchedAt: '2024-01-01T00:00:00.000Z',
+    });
+    await addWatchEntry(db, {
+      mediaItemId: firstMovie,
+      watchedAt: '2024-02-01T00:00:00.000Z',
+    });
+    await addWatchEntry(db, {
+      mediaItemId: secondMovie,
+      watchedAt: '2024-03-01T00:00:00.000Z',
+    });
+    await setEpisodeWatched(db, episode.id, true);
+
+    const counts = await getMovieWatchCounts(db);
+    expect(counts.get(firstMovie)).toBe(2);
+    expect(counts.get(secondMovie)).toBe(1);
+    expect(counts.has(seriesId)).toBe(false);
   });
 
   it('mantém o filme concluído ao registrar um rewatch', async () => {
@@ -448,7 +475,7 @@ describe('repositório de histórico de visualizações', () => {
     ).rejects.toThrow(/não pertence/i);
   });
 
-  it('mantém LATEST_DB_VERSION em 3', () => {
-    expect(LATEST_DB_VERSION).toBe(3);
+  it('mantém LATEST_DB_VERSION em 5', () => {
+    expect(LATEST_DB_VERSION).toBe(5);
   });
 });

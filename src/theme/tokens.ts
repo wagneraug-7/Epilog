@@ -16,6 +16,16 @@ export interface ThemeColors {
   accent: string;
   accentText: string;
   accentSoft: string;
+  statusWatching: string;
+  statusWatchingSoft: string;
+  statusCompleted: string;
+  statusCompletedSoft: string;
+  statusPlanned: string;
+  statusPlannedSoft: string;
+  statusPaused: string;
+  statusPausedSoft: string;
+  statusDropped: string;
+  statusDroppedSoft: string;
   star: string;
   starSoft: string;
   success: string;
@@ -31,57 +41,77 @@ export interface ThemeColors {
 }
 
 const darkColors: ThemeColors = {
-  background: '#032225',
-  surface: '#073136',
-  surfaceElevated: '#0B3F46',
-  surfaceMuted: '#0B3F46',
-  border: '#114E56',
-  borderStrong: '#1A6570',
-  text: '#F1F5F9',
-  textSecondary: '#94B4B8',
-  textMuted: '#6F9296',
-  accent: '#2DD4BF',
-  accentText: '#032225',
-  accentSoft: 'rgba(45, 212, 191, 0.16)',
-  star: '#2DD4BF',
-  starSoft: 'rgba(45, 212, 191, 0.16)',
-  success: '#34D399',
-  successSoft: 'rgba(52, 211, 153, 0.16)',
-  warning: '#FB923C',
-  warningSoft: 'rgba(251, 146, 60, 0.16)',
-  danger: '#F87171',
-  dangerSoft: 'rgba(248, 113, 113, 0.16)',
-  overlay: 'rgba(0, 0, 0, 0.66)',
-  skeleton: '#0B3F46',
-  tabBar: '#052B2F',
-  header: '#032225',
+  background: '#0B0D10',
+  surface: '#14171D',
+  surfaceElevated: '#1C2029',
+  surfaceMuted: '#1C2029',
+  border: '#232834',
+  borderStrong: '#323949',
+  text: '#F4F6FA',
+  textSecondary: '#9CA3AF',
+  textMuted: '#6B7280',
+  accent: '#8B5CF6',
+  accentText: '#FFFFFF',
+  accentSoft: 'rgba(139, 92, 246, 0.16)',
+  statusWatching: '#38BDF8',
+  statusWatchingSoft: 'rgba(56, 189, 248, 0.16)',
+  statusCompleted: '#22C55E',
+  statusCompletedSoft: 'rgba(34, 197, 94, 0.16)',
+  statusPlanned: '#94A3B8',
+  statusPlannedSoft: 'rgba(148, 163, 184, 0.16)',
+  statusPaused: '#F59E0B',
+  statusPausedSoft: 'rgba(245, 158, 11, 0.16)',
+  statusDropped: '#EF4444',
+  statusDroppedSoft: 'rgba(239, 68, 68, 0.16)',
+  star: '#A78BFA',
+  starSoft: 'rgba(167, 139, 250, 0.16)',
+  success: '#22C55E',
+  successSoft: 'rgba(34, 197, 94, 0.16)',
+  warning: '#F59E0B',
+  warningSoft: 'rgba(245, 158, 11, 0.16)',
+  danger: '#EF4444',
+  dangerSoft: 'rgba(239, 68, 68, 0.16)',
+  overlay: 'rgba(0, 0, 0, 0.68)',
+  skeleton: '#1C2029',
+  tabBar: '#0E1015',
+  header: '#0B0D10',
 };
 
 const lightColors: ThemeColors = {
-  background: '#F2F7F6',
+  background: '#F7F8FA',
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
-  surfaceMuted: '#E3EFEE',
-  border: '#CBE0DE',
-  borderStrong: '#A7C9C6',
-  text: '#08282B',
-  textSecondary: '#2F5A5D',
-  textMuted: '#5E8386',
-  accent: '#0F766E',
+  surfaceMuted: '#EEF0F4',
+  border: '#E2E5EC',
+  borderStrong: '#CBD2DE',
+  text: '#101318',
+  textSecondary: '#5B6472',
+  textMuted: '#8A93A3',
+  accent: '#7C3AED',
   accentText: '#FFFFFF',
-  accentSoft: 'rgba(15, 118, 110, 0.12)',
-  star: '#0F766E',
-  starSoft: 'rgba(15, 118, 110, 0.12)',
-  success: '#15805C',
-  successSoft: 'rgba(21, 128, 92, 0.12)',
-  warning: '#C2410C',
-  warningSoft: 'rgba(194, 65, 12, 0.12)',
-  danger: '#B3261E',
-  dangerSoft: 'rgba(179, 38, 30, 0.10)',
-  overlay: 'rgba(3, 34, 37, 0.45)',
-  skeleton: '#DCEAE8',
+  accentSoft: 'rgba(124, 58, 237, 0.10)',
+  statusWatching: '#0284C7',
+  statusWatchingSoft: 'rgba(2, 132, 199, 0.12)',
+  statusCompleted: '#15803D',
+  statusCompletedSoft: 'rgba(21, 128, 61, 0.12)',
+  statusPlanned: '#64748B',
+  statusPlannedSoft: 'rgba(100, 116, 139, 0.12)',
+  statusPaused: '#B45309',
+  statusPausedSoft: 'rgba(180, 83, 9, 0.12)',
+  statusDropped: '#B91C1C',
+  statusDroppedSoft: 'rgba(185, 28, 28, 0.12)',
+  star: '#7C3AED',
+  starSoft: 'rgba(124, 58, 237, 0.10)',
+  success: '#15803D',
+  successSoft: 'rgba(21, 128, 61, 0.12)',
+  warning: '#B45309',
+  warningSoft: 'rgba(180, 83, 9, 0.12)',
+  danger: '#B91C1C',
+  dangerSoft: 'rgba(185, 28, 28, 0.10)',
+  overlay: 'rgba(11, 13, 16, 0.45)',
+  skeleton: '#E7EAF0',
   tabBar: '#FFFFFF',
-  header: '#F2F7F6',
+  header: '#F7F8FA',
 };
 
 export const spacing = {
@@ -140,31 +170,31 @@ export function createTheme(mode: ResolvedTheme): AppTheme {
   const statusColor = (status: LibraryStatus): string => {
     switch (status) {
       case 'WATCHING':
-        return colors.accent;
+        return colors.statusWatching;
       case 'COMPLETED':
-        return colors.success;
+        return colors.statusCompleted;
       case 'PAUSED':
-        return colors.warning;
+        return colors.statusPaused;
       case 'DROPPED':
-        return colors.danger;
+        return colors.statusDropped;
       case 'PLANNED':
       default:
-        return colors.textMuted;
+        return colors.statusPlanned;
     }
   };
   const statusSoftColor = (status: LibraryStatus): string => {
     switch (status) {
       case 'WATCHING':
-        return colors.accentSoft;
+        return colors.statusWatchingSoft;
       case 'COMPLETED':
-        return colors.successSoft;
+        return colors.statusCompletedSoft;
       case 'PAUSED':
-        return colors.warningSoft;
+        return colors.statusPausedSoft;
       case 'DROPPED':
-        return colors.dangerSoft;
+        return colors.statusDroppedSoft;
       case 'PLANNED':
       default:
-        return colors.surfaceMuted;
+        return colors.statusPlannedSoft;
     }
   };
 

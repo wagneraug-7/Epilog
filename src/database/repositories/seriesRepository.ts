@@ -510,6 +510,13 @@ export async function addEpisode(
   return id;
 }
 
+function normalizeEpisodeRating(value: number): number {
+  if (!Number.isFinite(value) || value < 0.1 || value > 10) {
+    throw new Error('A nota do episódio deve estar entre 0,1 e 10,0.');
+  }
+  return Math.round(value * 10) / 10;
+}
+
 export async function updateEpisode(
   db: SqlExecutor,
   episodeId: number,
@@ -542,7 +549,9 @@ export async function updateEpisode(
   }
   if (patch.userRating !== undefined) {
     assignments.push('user_rating = ?');
-    params.push(patch.userRating);
+    params.push(
+      patch.userRating === null ? null : normalizeEpisodeRating(patch.userRating)
+    );
   }
   if (patch.notes !== undefined) {
     assignments.push('notes = ?');
@@ -599,6 +608,8 @@ export async function refreshSeriesMetadata(
               runtime = COALESCE(?, runtime),
               production_status = COALESCE(?, production_status),
               total_seasons = COALESCE(?, total_seasons),
+              imdb_id = COALESCE(?, imdb_id),
+              imdb_rating = COALESCE(?, imdb_rating),
               metadata_updated_at = ?,
               updated_at = ?
         WHERE id = ?`,
@@ -612,6 +623,8 @@ export async function refreshSeriesMetadata(
         input.runtime ?? null,
         input.productionStatus ?? null,
         input.totalSeasons ?? null,
+        input.imdbId ?? null,
+        input.imdbRating ?? null,
         timestamp,
         timestamp,
         mediaItemId,

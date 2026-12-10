@@ -16,6 +16,15 @@ export const STATUS_SHORT_LABELS: Record<LibraryStatus, string> = {
   DROPPED: 'Abandonado',
 };
 
+/** Rótulos em plural usados em filtros, seções e contagens da Biblioteca. */
+export const STATUS_PLURAL_LABELS: Record<LibraryStatus, string> = {
+  PLANNED: 'Quero assistir',
+  WATCHING: 'Assistindo',
+  COMPLETED: 'Concluídos',
+  PAUSED: 'Pausados',
+  DROPPED: 'Abandonados',
+};
+
 export const STATUS_DESCRIPTIONS: Record<LibraryStatus, string> = {
   PLANNED: 'Guardado para assistir depois.',
   WATCHING: 'Acompanhando no momento.',

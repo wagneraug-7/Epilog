@@ -22,6 +22,7 @@ export function createInputFromTmdbMovie(
     totalSeasons: null,
     isManual: false,
     metadataUpdatedAt: nowIso(),
+    imdbId: details.imdbId,
   };
 }
 
@@ -84,6 +85,7 @@ export function createInputFromTmdbSeries(
     totalSeasons: regularSeasonCount || bundle.media.totalSeasons,
     isManual: false,
     metadataUpdatedAt: nowIso(),
+    imdbId: bundle.media.imdbId,
     seasons,
   };
 }

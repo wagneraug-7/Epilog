@@ -53,10 +53,7 @@ export function SeriesProgressCard({
   return (
     <>
       <View
-        style={[
-          styles.progressCard,
-          { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-        ]}
+        style={[styles.progressCard, { backgroundColor: theme.colors.surface }]}
       >
         <View style={styles.progressHeader}>
           <AppText variant="subtitle">Progresso</AppText>
@@ -159,15 +156,15 @@ export function SeriesProgressCard({
 
 const styles = StyleSheet.create({
   progressCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-    gap: 8,
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
   },
   progressHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
   nextRow: {
     flexDirection: 'row',

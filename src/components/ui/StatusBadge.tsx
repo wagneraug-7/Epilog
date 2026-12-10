@@ -10,13 +10,8 @@ export function StatusBadge({ status }: { status: LibraryStatus }) {
   const theme = useTheme();
   return (
     <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor: theme.statusSoftColor(status),
-          borderColor: theme.statusSoftColor(status),
-        },
-      ]}
+      accessibilityLabel={statusLabel(status)}
+      style={[styles.badge, { backgroundColor: theme.statusSoftColor(status) }]}
     >
       <View style={[styles.dot, { backgroundColor: theme.statusColor(status) }]} />
       <AppText variant="label" color={theme.statusColor(status)} style={styles.text}>
@@ -42,7 +37,6 @@ export function Badge({
         styles.badge,
         {
           backgroundColor: backgroundColor ?? theme.colors.surfaceMuted,
-          borderColor: 'transparent',
         },
       ]}
     >
@@ -60,9 +54,8 @@ const styles = StyleSheet.create({
     gap: 6,
     alignSelf: 'flex-start',
     paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 999,
-    borderWidth: 1,
   },
   dot: {
     width: 6,

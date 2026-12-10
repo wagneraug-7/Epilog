@@ -5,6 +5,21 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/theme/ThemeProvider';
+import { requestSearchReset } from '@/state/searchSession';
+
+/** Limpa a busca apenas quando a aba pressionada não está em foco (troca real). */
+function listenersForTabSwitch({
+  navigation,
+}: {
+  navigation: { isFocused: () => boolean };
+}) {
+  return {
+    tabPress: () => {
+      if (navigation.isFocused()) return;
+      requestSearchReset();
+    },
+  };
+}
 
 export default function TabsLayout() {
   const theme = useTheme();
@@ -34,6 +49,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
+        listeners={listenersForTabSwitch}
         options={{
           title: 'Início',
           tabBarIcon: ({ color, size, focused }) => (
@@ -43,6 +59,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="library"
+        listeners={listenersForTabSwitch}
         options={{
           title: 'Biblioteca',
           tabBarIcon: ({ color, size, focused }) => (
@@ -65,6 +82,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="settings"
+        listeners={listenersForTabSwitch}
         options={{
           title: 'Configurações',
           tabBarIcon: ({ color, size, focused }) => (

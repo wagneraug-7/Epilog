@@ -1,13 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
-import {
-  getContinueWatching,
-  getNextEpisodes,
-  getRecentlyAdded,
-} from '@/database/repositories/mediaRepository';
+import { getNextEpisodes, listMediaWithProgress } from '@/database/repositories/mediaRepository';
 import { getRecentWatchHistory } from '@/database/repositories/watchHistoryRepository';
 import { useAsyncData, useRefreshControl } from '@/hooks/useAsyncData';
 import { useLibraryVersion } from '@/state/libraryEvents';
@@ -19,38 +15,56 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { AppText } from '@/components/ui/AppText';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { RowSkeleton, Skeleton } from '@/components/ui/Skeleton';
-import { MediaCard } from '@/components/media/MediaCard';
+import { HeroRecommendationCard } from '@/components/media/HeroRecommendationCard';
+import { MediaShelfSection } from '@/components/media/MediaShelfSection';
 import { NextEpisodeCard } from '@/components/media/NextEpisodeCard';
 import { RecentWatchCard } from '@/components/media/RecentWatchCard';
+import {
+  buildSmartShelves,
+  pickHeroRecommendation,
+} from '@/features/library/domain/recommendations';
 import { POSTER_WIDTH } from '@/theme/tokens';
-import type { RecentWatchEvent } from '@/types/models';
+import type { MediaItemWithProgress, RecentWatchEvent } from '@/types/models';
 
 export default function HomeScreen() {
   const db = useDatabaseExecutor();
   const theme = useTheme();
   const libraryVersion = useLibraryVersion();
 
-  const { data, loading, error, refresh } = useAsyncData(
+  const { data, loading, refreshing, error, refresh } = useAsyncData(
     async () => {
-      const [continueWatching, nextEpisodes, recentlyAdded, recentWatchHistory] =
-        await Promise.all([
-          getContinueWatching(db, 10),
-          getNextEpisodes(db, 10),
-          getRecentlyAdded(db, 10),
-          getRecentWatchHistory(db, 8),
-        ]);
-      return { continueWatching, nextEpisodes, recentlyAdded, recentWatchHistory };
+      const [items, nextEpisodes, recentWatchHistory] = await Promise.all([
+        listMediaWithProgress(db),
+        getNextEpisodes(db, 10),
+        getRecentWatchHistory(db, 12),
+      ]);
+      return { items, nextEpisodes, recentWatchHistory };
     },
     [db, libraryVersion]
   );
 
+  const items = useMemo(() => data?.items ?? [], [data]);
+  const recommendation = useMemo(() => pickHeroRecommendation(items), [items]);
+  const shelves = useMemo(() => buildSmartShelves(items), [items]);
+  const recentlyAdded = useMemo(
+    () => [...items].sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)).slice(0, 10),
+    [items]
+  );
+  const hasWatchingSeries = useMemo(
+    () => items.some((item) => item.mediaType === 'series' && item.status === 'WATCHING'),
+    [items]
+  );
+
   const isInitialLoading = loading && data === null;
-  const isEmpty =
-    data !== null &&
-    data.continueWatching.length === 0 &&
-    data.nextEpisodes.length === 0 &&
-    data.recentlyAdded.length === 0 &&
-    data.recentWatchHistory.length === 0;
+  const isEmpty = data !== null && items.length === 0;
+
+  const openItem = (item: MediaItemWithProgress) => {
+    router.push(
+      item.mediaType === 'movie'
+        ? { pathname: '/movie/[id]', params: { id: String(item.id) } }
+        : { pathname: '/series/[id]', params: { id: String(item.id) } }
+    );
+  };
 
   const openWatchEvent = (event: RecentWatchEvent) => {
     if (event.mediaType === 'movie') {
@@ -67,14 +81,14 @@ export default function HomeScreen() {
     router.push({ pathname: '/series/[id]', params: { id: String(event.mediaItemId) } });
   };
 
-  const refreshControl = useRefreshControl(loading && data !== null, refresh);
+  const refreshControl = useRefreshControl(refreshing, refresh);
 
   return (
     <Screen refreshControl={refreshControl}>
       <ScreenHeader
         eyebrow="Sua coleção"
         title="Início"
-        subtitle="O que assistir agora, sem pressa."
+        subtitle="Sugestões, retomadas e sua linha do tempo."
         right={
           <IconButton
             icon="add"
@@ -98,6 +112,7 @@ export default function HomeScreen() {
           accessibilityRole="progressbar"
           accessibilityLabel="Carregando o conteúdo da tela inicial"
         >
+          <Skeleton width="100%" height={168} radius={18} />
           <Skeleton width="55%" height={18} style={styles.skeletonTitle} />
           <View style={styles.skeletonRows}>
             <RowSkeleton />
@@ -127,11 +142,24 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {data && data.continueWatching.length > 0 ? (
+      {recommendation ? (
+        <View style={styles.heroSection}>
+          <SectionHeader
+            title="Sugestão para hoje"
+            subtitle="Escolhida a partir da sua biblioteca"
+          />
+          <HeroRecommendationCard
+            recommendation={recommendation}
+            onPress={() => openItem(recommendation.item)}
+          />
+        </View>
+      ) : null}
+
+      {data && data.nextEpisodes.length > 0 ? (
         <View style={styles.section}>
           <SectionHeader
             title="Continuar assistindo"
-            subtitle="Séries que você está acompanhando"
+            subtitle="Retome do próximo episódio"
             actionLabel="Ver biblioteca"
             actionAccessibilityLabel="Ver todas as séries em andamento"
             onActionPress={() =>
@@ -143,19 +171,39 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.horizontalList}
           >
-            {data.continueWatching.map((item) => (
-              <MediaCard
-                key={item.id}
-                item={item}
-                width={POSTER_WIDTH}
-                onPress={() =>
-                  router.push({ pathname: '/series/[id]', params: { id: String(item.id) } })
-                }
-              />
+            {data.nextEpisodes.map((item) => (
+              <View key={item.mediaItemId} style={styles.carouselCard}>
+                <NextEpisodeCard
+                  item={item}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/series/[id]',
+                      params: { id: String(item.mediaItemId) },
+                    })
+                  }
+                />
+              </View>
             ))}
           </ScrollView>
         </View>
       ) : null}
+
+      {shelves.map((shelf) => (
+        <MediaShelfSection
+          key={shelf.key}
+          title={shelf.title}
+          subtitle={shelf.subtitle}
+          items={shelf.items}
+          onPressItem={openItem}
+        />
+      ))}
+
+      <MediaShelfSection
+        title="Adicionados recentemente"
+        subtitle="Novidades na sua biblioteca"
+        items={recentlyAdded}
+        onPressItem={openItem}
+      />
 
       {data && data.recentWatchHistory.length > 0 ? (
         <View style={styles.section}>
@@ -163,77 +211,24 @@ export default function HomeScreen() {
             title="Assistidos recentemente"
             subtitle="Sua linha do tempo de visualizações"
           />
-          <View style={styles.stack}>
-            {data.recentWatchHistory.map((event) => (
-              <RecentWatchCard
-                key={event.id}
-                event={event}
-                onPress={() => openWatchEvent(event)}
-              />
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {data && data.nextEpisodes.length > 0 ? (
-        <View style={styles.section}>
-          <SectionHeader
-            title="Próximos episódios"
-            subtitle="Retome de onde parou"
-          />
-          <View style={styles.stack}>
-            {data.nextEpisodes.map((item) => (
-              <NextEpisodeCard
-                key={item.mediaItemId}
-                item={item}
-                onPress={() =>
-                  router.push({
-                    pathname: '/series/[id]',
-                    params: { id: String(item.mediaItemId) },
-                  })
-                }
-              />
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {data && data.recentlyAdded.length > 0 ? (
-        <View style={styles.section}>
-          <SectionHeader
-            title="Adicionados recentemente"
-            subtitle="Novidades na sua biblioteca"
-            actionLabel="Ver tudo"
-            actionAccessibilityLabel="Ver toda a biblioteca"
-            onActionPress={() => router.push('/library')}
-          />
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.horizontalList}
           >
-            {data.recentlyAdded.map((item) => (
-              <MediaCard
-                key={item.id}
-                item={item}
-                width={POSTER_WIDTH}
-                onPress={() =>
-                  router.push(
-                    item.mediaType === 'movie'
-                      ? { pathname: '/movie/[id]', params: { id: String(item.id) } }
-                      : { pathname: '/series/[id]', params: { id: String(item.id) } }
-                  )
-                }
-              />
+            {data.recentWatchHistory.map((event) => (
+              <View key={event.id} style={styles.recentCard}>
+                <RecentWatchCard event={event} onPress={() => openWatchEvent(event)} />
+              </View>
             ))}
           </ScrollView>
         </View>
       ) : null}
 
-      {data && data.continueWatching.length === 0 && data.recentlyAdded.length > 0 ? (
+      {data && items.length > 0 && !hasWatchingSeries ? (
         <View style={styles.hint}>
           <AppText variant="caption" color={theme.colors.textMuted} align="center">
-            Marque uma série como “Assistindo” para vê-la aqui e acompanhar o próximo episódio.
+            Marque uma série como “Assistindo” para acompanhar o próximo episódio aqui.
           </AppText>
         </View>
       ) : null}
@@ -246,6 +241,9 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 24,
   },
+  heroSection: {
+    marginBottom: 28,
+  },
   section: {
     marginBottom: 28,
   },
@@ -253,10 +251,14 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingRight: 20,
   },
-  stack: {
-    gap: 10,
+  carouselCard: {
+    width: 300,
+  },
+  recentCard: {
+    width: 300,
   },
   skeletonTitle: {
+    marginTop: 8,
     marginBottom: 4,
   },
   skeletonRows: {

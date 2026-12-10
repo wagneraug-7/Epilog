@@ -41,9 +41,11 @@ export function ModalSheet({
       animationType="slide"
       onRequestClose={onClose}
       statusBarTranslucent
+      hardwareAccelerated
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
         style={styles.keyboard}
       >
         <Pressable
@@ -76,6 +78,7 @@ export function ModalSheet({
           {scroll ? (
             <ScrollView
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
               showsVerticalScrollIndicator={false}
               style={styles.body}
               contentContainerStyle={styles.bodyContent}
@@ -123,11 +126,13 @@ const styles = StyleSheet.create({
   },
   body: {
     flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
   },
   bodyContent: {
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 16,
+    paddingBottom: 32,
     gap: 16,
   },
   footer: {

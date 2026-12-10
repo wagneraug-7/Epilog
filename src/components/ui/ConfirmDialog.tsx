@@ -42,6 +42,8 @@ export function ConfirmDialog({
       animationType="fade"
       onRequestClose={loading ? undefined : onCancel}
       statusBarTranslucent
+      navigationBarTranslucent
+      hardwareAccelerated
     >
       <View style={[styles.overlay, { backgroundColor: theme.colors.overlay }]}>
         <Pressable
@@ -90,7 +92,14 @@ export interface LoadingOverlayProps {
 export function LoadingOverlay({ visible, message }: LoadingOverlayProps) {
   const theme = useTheme();
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      hardwareAccelerated
+    >
       <View style={[styles.overlay, { backgroundColor: theme.colors.overlay }]}>
         <View style={[styles.loadingBox, { backgroundColor: theme.colors.surfaceElevated }]}>
           <ActivityIndicator color={theme.colors.accent} />

@@ -13,6 +13,7 @@ import type {
   TmdbSearchFilter,
   TmdbSearchItem,
   TmdbSeasonBundle,
+  TmdbSeasonSummary,
   TmdbSeriesBundle,
 } from './types';
 
@@ -79,6 +80,8 @@ export interface TmdbClient {
   getMovieDetails(tmdbId: number): Promise<TmdbMediaDetails>;
   getSeriesDetails(tmdbId: number): Promise<TmdbMediaDetails>;
   getSeriesBundle(tmdbId: number): Promise<TmdbSeriesBundle>;
+  /** Temporada com episódios; cacheada em memória durante a sessão. */
+  getTmdbSeasonDetails(tvId: number, seasonNumber: number): Promise<TmdbSeasonBundle>;
 }
 
 function parseYear(value: string | null | undefined): number | null {
@@ -106,6 +109,8 @@ function mapMovieDetails(raw: RawMovieDetails, fallback?: RawMovieDetails): Tmdb
     runtime: raw.runtime ?? source.runtime ?? null,
     productionStatus: cleanText(raw.status) ?? cleanText(source.status),
     totalSeasons: null,
+    imdbId:
+      cleanText(raw.external_ids?.imdb_id) ?? cleanText(source.external_ids?.imdb_id),
   };
 }
 
@@ -130,6 +135,8 @@ function mapTvDetails(raw: RawTvDetails, fallback?: RawTvDetails): TmdbMediaDeta
     runtime,
     productionStatus: cleanText(raw.status) ?? cleanText(source.status),
     totalSeasons: raw.number_of_seasons ?? source.number_of_seasons ?? null,
+    imdbId:
+      cleanText(raw.external_ids?.imdb_id) ?? cleanText(source.external_ids?.imdb_id),
   };
 }
 
@@ -214,14 +221,15 @@ export function createTmdbClient(
   async function requestPair<T extends RawMovieDetails | RawTvDetails>(
     path: string
   ): Promise<{ primary: T; fallback: T | null }> {
-    const primary = await request<T>(path);
+    const params = { append_to_response: 'external_ids' };
+    const primary = await request<T>(path, params);
     const missingOverview = !cleanText(primary.overview);
     const missingTitle = !cleanText(
       (primary as RawMovieDetails).title ?? (primary as RawTvDetails).name ?? null
     );
     if (!missingOverview && !missingTitle) return { primary, fallback: null };
     try {
-      const fallback = await request<T>(path, {}, FALLBACK_LANGUAGE);
+      const fallback = await request<T>(path, params, FALLBACK_LANGUAGE);
       return { primary, fallback };
     } catch {
       return { primary, fallback: null };
@@ -294,7 +302,7 @@ export function createTmdbClient(
     return mapTvDetails(primary, fallback ?? undefined);
   }
 
-  async function getSeasonBundle(
+  async function loadSeasonBundle(
     tmdbId: number,
     seasonNumber: number
   ): Promise<TmdbSeasonBundle> {
@@ -331,6 +339,33 @@ export function createTmdbClient(
     };
   }
 
+  /**
+   * Cache em memória das temporadas já carregadas nesta sessão.
+   *
+   * Guarda a promessa (não só o resultado) para que toques repetidos durante
+   * uma requisição em andamento compartilhem a mesma chamada. Falhas são
+   * removidas do cache para permitir nova tentativa.
+   */
+  const seasonCache = new Map<string, Promise<TmdbSeasonBundle>>();
+
+  async function getTmdbSeasonDetails(
+    tvId: number,
+    seasonNumber: number
+  ): Promise<TmdbSeasonBundle> {
+    const key = `${tvId}:${seasonNumber}`;
+    const cached = seasonCache.get(key);
+    if (cached) return cached;
+
+    const pending = loadSeasonBundle(tvId, seasonNumber);
+    seasonCache.set(key, pending);
+    try {
+      return await pending;
+    } catch (error) {
+      seasonCache.delete(key);
+      throw error;
+    }
+  }
+
   async function getSeriesBundle(tmdbId: number): Promise<TmdbSeriesBundle> {
     const { primary, fallback } = await requestPair<RawTvDetails>(`/tv/${tmdbId}`);
     const media = mapTvDetails(primary, fallback ?? undefined);
@@ -338,19 +373,29 @@ export function createTmdbClient(
 
     const detailsForSeasons = (primary.seasons?.length ?? 0) > 0 ? primary : (fallback ?? primary);
 
-    const seasonSummaries = (detailsForSeasons.seasons ?? [])
-      // Temporada 0 (especiais) é carregada quando existir; temporadas sem
-      // episódios são ignoradas. A ordenação numérica coloca 0 antes de 1..N.
-      .filter((season) => season.season_number >= 0 && (season.episode_count ?? 0) > 0)
-      .sort((a, b) => a.season_number - b.season_number);
+    const seasonSummaries: TmdbSeasonSummary[] = (detailsForSeasons.seasons ?? [])
+      .filter((season) => season.season_number >= 0)
+      .sort((a, b) => a.season_number - b.season_number)
+      .map((season) => ({
+        seasonNumber: season.season_number,
+        tmdbId: season.id ?? null,
+        name: cleanText(season.name),
+        episodeCount: season.episode_count ?? 0,
+        airDate: cleanText(season.air_date),
+        posterPath: season.poster_path ?? null,
+      }));
 
-    const seasons = await mapWithConcurrency(seasonSummaries, 4, async (summary) => {
+    const seasonSummariesToLoad = seasonSummaries.filter(
+      (season) => season.episodeCount > 0
+    );
+
+    const seasons = await mapWithConcurrency(seasonSummariesToLoad, 4, async (summary) => {
       try {
-        return await getSeasonBundle(tmdbId, summary.season_number);
+        return await getTmdbSeasonDetails(tmdbId, summary.seasonNumber);
       } catch (error) {
         if (error instanceof TmdbError && error.kind === 'invalid-key') throw error;
         warnings.push(
-          `A temporada ${summary.season_number} não pôde ser carregada agora.`
+          `A temporada ${summary.seasonNumber} não pôde ser carregada agora.`
         );
         return null;
       }
@@ -360,7 +405,7 @@ export function createTmdbClient(
       (season): season is TmdbSeasonBundle => season !== null
     );
 
-    return { media, seasons: validSeasons, warnings };
+    return { media, seasons: validSeasons, seasonSummaries, warnings };
   }
 
   async function testApiKey(): Promise<void> {
@@ -377,6 +422,7 @@ export function createTmdbClient(
     getMovieDetails,
     getSeriesDetails,
     getSeriesBundle,
+    getTmdbSeasonDetails,
   };
 }
 

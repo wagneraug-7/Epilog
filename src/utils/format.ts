@@ -42,6 +42,12 @@ export function formatPercent(value: number): string {
   return `${Math.round(value)}%`;
 }
 
+/** Nota pessoal de 0,1 a 10,0 com uma casa decimal e vírgula (pt-BR). */
+export function formatUserRating(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  return value.toFixed(1).replace('.', ',');
+}
+
 /**
  * Formata um total de minutos assistidos em pt-BR.
  *

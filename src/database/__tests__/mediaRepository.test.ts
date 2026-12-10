@@ -9,9 +9,14 @@ import {
   getNextEpisodes,
   getRecentlyAdded,
   listMediaWithProgress,
+  updateMediaReview,
   updateMediaStatus,
 } from '@/database/repositories/mediaRepository';
-import { getSeasonEpisodes, setEpisodeWatched } from '@/database/repositories/seriesRepository';
+import {
+  getSeasonEpisodes,
+  setEpisodeWatched,
+  updateEpisode,
+} from '@/database/repositories/seriesRepository';
 import { createMigratedDatabase } from './support/nodeDatabase';
 import type { NodeTestDatabase } from './support/nodeDatabase';
 
@@ -279,6 +284,73 @@ describe('repositório de mídia', () => {
     });
 
     expect(await getMediaItemWithProgress(db, 999999)).toBeNull();
+  });
+
+  it('salva, arredonda e limpa avaliação e anotações do título', async () => {
+    const id = await createMovie(db, 'Filme avaliado');
+
+    await updateMediaReview(db, id, {
+      userRating: 8.47,
+      notes: '  Uma resenha pessoal.  ',
+    });
+
+    let movie = await getMediaItem(db, id);
+    expect(movie?.userRating).toBe(8.5);
+    expect(movie?.notes).toBe('Uma resenha pessoal.');
+
+    await updateMediaReview(db, id, { userRating: 10 });
+    movie = await getMediaItem(db, id);
+    expect(movie?.userRating).toBe(10);
+    expect(movie?.notes).toBe('Uma resenha pessoal.');
+
+    await updateMediaReview(db, id, { userRating: null, notes: null });
+    movie = await getMediaItem(db, id);
+    expect(movie?.userRating).toBeNull();
+    expect(movie?.notes).toBeNull();
+  });
+
+  it('rejeita avaliações fora da escala de 0,1 a 10,0', async () => {
+    const id = await createMovie(db, 'Filme sem nota');
+
+    await expect(updateMediaReview(db, id, { userRating: 0 })).rejects.toThrow(
+      /0,1 e 10,0/
+    );
+    await expect(updateMediaReview(db, id, { userRating: 10.1 })).rejects.toThrow(
+      /0,1 e 10,0/
+    );
+    await expect(updateMediaReview(db, id, { userRating: Number.NaN })).rejects.toThrow(
+      /0,1 e 10,0/
+    );
+    expect((await getMediaItem(db, id))?.userRating).toBeNull();
+  });
+
+  it('calcula a média e a contagem de episódios avaliados da série', async () => {
+    const seriesId = await createSeries(db, 'Série avaliada');
+    const season = await db.getFirstAsync<{ id: number }>(
+      'SELECT id FROM seasons WHERE media_item_id = ?',
+      [seriesId]
+    );
+    const episodes = await getSeasonEpisodes(db, season!.id);
+
+    let item = await getMediaItemWithProgress(db, seriesId);
+    expect(item?.episodeAverageRating).toBeNull();
+    expect(item?.ratedEpisodeCount).toBe(0);
+
+    await updateEpisode(db, episodes[0]!.id, { userRating: 9 });
+    await updateEpisode(db, episodes[1]!.id, { userRating: 7 });
+
+    item = await getMediaItemWithProgress(db, seriesId);
+    expect(item?.episodeAverageRating).toBe(8);
+    expect(item?.ratedEpisodeCount).toBe(2);
+
+    const listed = (await listMediaWithProgress(db)).find((entry) => entry.id === seriesId);
+    expect(listed?.episodeAverageRating).toBe(8);
+    expect(listed?.ratedEpisodeCount).toBe(2);
+
+    await updateEpisode(db, episodes[1]!.id, { userRating: null });
+    item = await getMediaItemWithProgress(db, seriesId);
+    expect(item?.episodeAverageRating).toBe(9);
+    expect(item?.ratedEpisodeCount).toBe(1);
   });
 
   it('ordena adicionados recentemente pela data de cadastro', async () => {

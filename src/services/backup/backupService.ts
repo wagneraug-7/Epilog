@@ -117,6 +117,10 @@ export async function exportBackup(
       lastActivityAt: media.lastActivityAt,
       lastWatchedAt: media.lastWatchedAt,
       metadataUpdatedAt: media.metadataUpdatedAt,
+      userRating: media.userRating,
+      notes: media.notes,
+      imdbId: media.imdbId,
+      imdbRating: media.imdbRating,
       seasons: media.mediaType === 'series' ? seasons : [],
       watchHistory:
         media.mediaType === 'movie' ? (watchByMovie.get(row.id) ?? []) : undefined,
@@ -314,8 +318,9 @@ async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<num
     `INSERT INTO media_items
       (tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
        genres, runtime, status, production_status, total_seasons, is_manual, date_added,
-       completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
+       user_rating, notes, imdb_id, imdb_rating)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       item.tmdbId,
       item.mediaType,
@@ -337,6 +342,10 @@ async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<num
       item.metadataUpdatedAt,
       timestamp,
       timestamp,
+      item.userRating,
+      item.notes,
+      item.imdbId,
+      item.imdbRating,
     ]
   );
 
@@ -369,6 +378,10 @@ async function mergeBackupItem(
             runtime = COALESCE(runtime, ?),
             production_status = COALESCE(production_status, ?),
             metadata_updated_at = COALESCE(metadata_updated_at, ?),
+            user_rating = COALESCE(user_rating, ?),
+            notes = COALESCE(notes, ?),
+            imdb_id = COALESCE(imdb_id, ?),
+            imdb_rating = COALESCE(imdb_rating, ?),
             updated_at = ?
       WHERE id = ?`,
     [
@@ -380,6 +393,10 @@ async function mergeBackupItem(
       item.runtime,
       item.productionStatus,
       item.metadataUpdatedAt,
+      item.userRating,
+      item.notes,
+      item.imdbId,
+      item.imdbRating,
       timestamp,
       existing.id,
     ]

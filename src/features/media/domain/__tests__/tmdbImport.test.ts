@@ -18,6 +18,7 @@ function createMovieDetails(): TmdbMediaDetails {
     runtime: 136,
     productionStatus: 'Released',
     totalSeasons: null,
+    imdbId: 'tt0133093',
   };
 }
 
@@ -35,6 +36,7 @@ function createBundle(): TmdbSeriesBundle {
       runtime: 45,
       productionStatus: 'Ended',
       totalSeasons: 2,
+      imdbId: 'tt0903747',
     },
     // O cliente TMDB já entrega ordenado, mas a conversão garante a ordem.
     seasons: [
@@ -96,6 +98,32 @@ function createBundle(): TmdbSeriesBundle {
         ],
       },
     ],
+    seasonSummaries: [
+      {
+        seasonNumber: 0,
+        tmdbId: 1,
+        name: 'Especiais',
+        episodeCount: 1,
+        airDate: null,
+        posterPath: null,
+      },
+      {
+        seasonNumber: 1,
+        tmdbId: 2,
+        name: 'Temporada 1',
+        episodeCount: 1,
+        airDate: '2008-01-20',
+        posterPath: null,
+      },
+      {
+        seasonNumber: 2,
+        tmdbId: 3,
+        name: 'Temporada 2',
+        episodeCount: 1,
+        airDate: '2009-03-08',
+        posterPath: null,
+      },
+    ],
     warnings: [],
   };
 }
@@ -118,6 +146,7 @@ describe('importação de filmes do TMDB', () => {
       productionStatus: 'Released',
       totalSeasons: null,
       isManual: false,
+      imdbId: 'tt0133093',
     });
     expect(input.seasons).toBeUndefined();
     expect(typeof input.metadataUpdatedAt).toBe('string');
@@ -160,6 +189,7 @@ describe('importação de séries do TMDB', () => {
     const input = createInputFromTmdbSeries(createBundle(), 'WATCHING');
 
     expect(input.totalSeasons).toBe(2);
+    expect(input.imdbId).toBe('tt0903747');
     expect(input.seasons?.map((season) => season.seasonNumber)).toEqual([0, 1, 2]);
   });
 

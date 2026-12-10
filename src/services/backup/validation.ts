@@ -80,6 +80,18 @@ function readInt(
   return value;
 }
 
+/**
+ * Backups anteriores à v4 guardavam notas de episódios na escala 0,5–5,0.
+ * A partir da v4 a escala unificada é 0,1–10,0.
+ */
+function normalizeLegacyEpisodeRating(
+  rating: number | null,
+  version: number
+): number | null {
+  if (rating === null || version >= 4 || rating > 5) return rating;
+  return Math.round(rating * 20) / 10;
+}
+
 function readBoolean(
   object: Record<string, unknown>,
   key: string,
@@ -141,7 +153,11 @@ function validateWatchHistory(
   });
 }
 
-function validateEpisode(value: unknown, path: string): BackupEpisode {
+function validateEpisode(
+  value: unknown,
+  path: string,
+  version: number
+): BackupEpisode {
   if (!isRecord(value)) fail(path, 'Episódio inválido.');
   const episodeNumber = readInt(value, 'episodeNumber', path, { required: true, min: 1 });
   if (episodeNumber === null) fail(`${path}.episodeNumber`, 'Número do episódio ausente.');
@@ -153,7 +169,10 @@ function validateEpisode(value: unknown, path: string): BackupEpisode {
     airDate: readNullableString(value, 'airDate', path),
     runtime: readInt(value, 'runtime', path, { min: 0 }),
     stillPath: readNullableString(value, 'stillPath', path),
-    userRating: readNullableNumber(value, 'userRating', path),
+    userRating: normalizeLegacyEpisodeRating(
+      readNullableNumber(value, 'userRating', path),
+      version
+    ),
     notes: readNullableString(value, 'notes', path),
     watched: readBoolean(value, 'watched', path),
     watchedAt: readNullableString(value, 'watchedAt', path),
@@ -161,7 +180,11 @@ function validateEpisode(value: unknown, path: string): BackupEpisode {
   };
 }
 
-function validateSeason(value: unknown, path: string): BackupSeason {
+function validateSeason(
+  value: unknown,
+  path: string,
+  version: number
+): BackupSeason {
   if (!isRecord(value)) fail(path, 'Temporada inválida.');
   const seasonNumber = readInt(value, 'seasonNumber', path, { required: true, min: 0 });
   if (seasonNumber === null) fail(`${path}.seasonNumber`, 'Número da temporada ausente.');
@@ -175,12 +198,16 @@ function validateSeason(value: unknown, path: string): BackupSeason {
     airDate: readNullableString(value, 'airDate', path),
     posterPath: readNullableString(value, 'posterPath', path),
     episodes: rawEpisodes.map((episode, index) =>
-      validateEpisode(episode, `${path}.episodes[${index}]`)
+      validateEpisode(episode, `${path}.episodes[${index}]`, version)
     ),
   };
 }
 
-function validateMedia(value: unknown, path: string): BackupMedia {
+function validateMedia(
+  value: unknown,
+  path: string,
+  version: number
+): BackupMedia {
   if (!isRecord(value)) fail(path, 'Título inválido.');
   const title = readString(value, 'title', path, { required: true }).trim();
   if (!title) fail(`${path}.title`, 'O título não pode estar vazio.');
@@ -188,7 +215,7 @@ function validateMedia(value: unknown, path: string): BackupMedia {
   const rawSeasons = value.seasons;
   if (!Array.isArray(rawSeasons)) fail(`${path}.seasons`, 'Temporadas deve ser uma lista.');
   const seasons = rawSeasons.map((season, index) =>
-    validateSeason(season, `${path}.seasons[${index}]`)
+    validateSeason(season, `${path}.seasons[${index}]`, version)
   );
 
   return {
@@ -211,6 +238,10 @@ function validateMedia(value: unknown, path: string): BackupMedia {
       readNullableString(value, 'lastActivityAt', path) ?? new Date().toISOString(),
     lastWatchedAt: readNullableString(value, 'lastWatchedAt', path),
     metadataUpdatedAt: readNullableString(value, 'metadataUpdatedAt', path),
+    userRating: readNullableNumber(value, 'userRating', path),
+    notes: readNullableString(value, 'notes', path),
+    imdbId: readNullableString(value, 'imdbId', path),
+    imdbRating: readNullableNumber(value, 'imdbRating', path),
     seasons: mediaType === 'series' ? seasons : [],
     watchHistory: validateWatchHistory(value.watchHistory, `${path}.watchHistory`),
   };
@@ -248,7 +279,7 @@ export function validateBackup(value: unknown): BackupFile {
   }
 
   const items = value.items.map((item, index) =>
-    validateMedia(item, `items[${index}]`)
+    validateMedia(item, `items[${index}]`, value.version as number)
   );
 
   const totalEpisodes = items.reduce(

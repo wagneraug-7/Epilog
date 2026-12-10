@@ -38,10 +38,7 @@ function Metric({ icon, label, value, detail, accessibilityLabel }: MetricProps)
       accessible
       accessibilityRole="text"
       accessibilityLabel={accessibilityLabel}
-      style={[
-        styles.metric,
-        { backgroundColor: theme.colors.surfaceMuted, borderColor: theme.colors.border },
-      ]}
+      style={[styles.metric, { backgroundColor: theme.colors.surfaceMuted }]}
     >
       <View style={styles.metricHeader}>
         <Ionicons name={icon} size={14} color={theme.colors.accent} />
@@ -94,9 +91,7 @@ export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
     (expanded ? 'Toque para recolher os detalhes.' : 'Toque para ver o resumo por status.');
 
   return (
-    <View
-      style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
-    >
+    <View style={[styles.card, { backgroundColor: theme.colors.surface }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilitySummary}
@@ -114,10 +109,7 @@ export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
           </AppText>
         </View>
         <View
-          style={[
-            styles.chevron,
-            { backgroundColor: theme.colors.surfaceMuted, borderColor: theme.colors.border },
-          ]}
+          style={[styles.chevron, { backgroundColor: theme.colors.surfaceMuted }]}
         >
           <Ionicons
             name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -175,7 +167,6 @@ export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
                       styles.statusChip,
                       {
                         backgroundColor: theme.statusSoftColor(status),
-                        borderColor: theme.colors.border,
                       },
                     ]}
                   >
@@ -201,10 +192,9 @@ export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
+    borderRadius: 18,
+    padding: 18,
+    gap: 14,
   },
   header: {
     flexDirection: 'row',
@@ -219,7 +209,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -232,10 +221,9 @@ const styles = StyleSheet.create({
   },
   metric: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 2,
+    borderRadius: 14,
+    padding: 14,
+    gap: 3,
   },
   metricHeader: {
     flexDirection: 'row',
@@ -243,7 +231,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusBlock: {
-    gap: 8,
+    gap: 10,
   },
   statusRow: {
     flexDirection: 'row',
@@ -254,10 +242,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
   },
   statusDot: {
     width: 6,

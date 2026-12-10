@@ -9,61 +9,93 @@ import { Badge, StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Poster } from '@/components/ui/Poster';
+import { MediaReviewCard } from './MediaReviewCard';
+import { ImdbRatingBadge } from './ImdbRatingBadge';
 
 export interface SeriesHeroHeaderProps {
   item: Pick<
     MediaItem,
-    'posterPath' | 'title' | 'originalTitle' | 'releaseYear' | 'productionStatus' | 'status'
+    | 'posterPath'
+    | 'title'
+    | 'originalTitle'
+    | 'releaseYear'
+    | 'productionStatus'
+    | 'status'
+    | 'userRating'
+    | 'notes'
+    | 'imdbRating'
   >;
+  episodeAverageRating: number | null;
+  ratedEpisodeCount: number;
   busy: boolean;
   onChangeStatus: () => void;
+  onOpenRating: () => void;
 }
 
-/** Bloco de identidade da série: pôster, títulos, ano, produção e status pessoal. */
-export function SeriesHeroHeader({ item, busy, onChangeStatus }: SeriesHeroHeaderProps) {
+/** Bloco de identidade da série: pôster, títulos, status e avaliação pessoal. */
+export function SeriesHeroHeader({
+  item,
+  episodeAverageRating,
+  ratedEpisodeCount,
+  busy,
+  onChangeStatus,
+  onOpenRating,
+}: SeriesHeroHeaderProps) {
   const theme = useTheme();
   const productionLabel = productionStatusLabel(item.productionStatus);
 
   return (
-    <View style={styles.hero}>
-      <Poster
-        posterPath={item.posterPath}
-        title={item.title}
-        width={130}
-        height={195}
-        radius={14}
-      />
-      <View style={styles.heroText}>
-        <AppText variant="title" numberOfLines={4}>
-          {item.title}
-        </AppText>
-        {item.originalTitle && item.originalTitle !== item.title ? (
-          <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={2}>
-            {item.originalTitle}
+    <View style={styles.container}>
+      <View style={styles.hero}>
+        <Poster
+          posterPath={item.posterPath}
+          title={item.title}
+          width={130}
+          height={195}
+          radius={14}
+        />
+        <View style={styles.heroText}>
+          <AppText variant="title" numberOfLines={4}>
+            {item.title}
           </AppText>
-        ) : null}
-        <View style={styles.metaRow}>
-          <Badge label="Série" />
-          <AppText variant="caption" color={theme.colors.textMuted}>
-            {item.releaseYear ?? 'Ano desconhecido'}
-          </AppText>
-        </View>
-        {productionLabel ? (
-          <AppText variant="caption" color={theme.colors.textMuted}>
-            {productionLabel}
-          </AppText>
-        ) : null}
-        <View style={styles.statusRow}>
-          <StatusBadge status={item.status} />
-          <Button
-            label="Alterar"
-            variant="ghost"
-            size="sm"
-            onPress={onChangeStatus}
-            disabled={busy}
-          />
+          {item.originalTitle && item.originalTitle !== item.title ? (
+            <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={2}>
+              {item.originalTitle}
+            </AppText>
+          ) : null}
+          <View style={styles.metaRow}>
+            <Badge label="Série" />
+            <AppText variant="caption" color={theme.colors.textMuted}>
+              {item.releaseYear ?? 'Ano desconhecido'}
+            </AppText>
+            <ImdbRatingBadge rating={item.imdbRating} />
+          </View>
+          {productionLabel ? (
+            <AppText variant="caption" color={theme.colors.textMuted}>
+              {productionLabel}
+            </AppText>
+          ) : null}
+          <View style={styles.statusRow}>
+            <StatusBadge status={item.status} />
+            <Button
+              label="Alterar"
+              variant="ghost"
+              size="sm"
+              onPress={onChangeStatus}
+              disabled={busy}
+            />
+          </View>
         </View>
       </View>
+
+      <MediaReviewCard
+        mediaType="series"
+        userRating={item.userRating}
+        notes={item.notes}
+        episodeAverageRating={episodeAverageRating}
+        ratedEpisodeCount={ratedEpisodeCount}
+        onPress={onOpenRating}
+      />
     </View>
   );
 }
@@ -102,6 +134,9 @@ export function SeriesHeaderActions({
 }
 
 const styles = StyleSheet.create({
+  container: {
+    gap: 16,
+  },
   hero: {
     flexDirection: 'row',
     gap: 16,

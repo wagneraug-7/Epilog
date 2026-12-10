@@ -151,6 +151,29 @@ export const MIGRATIONS: Migration[] = [
          );
     `,
   },
+  {
+    version: 4,
+    name: 'avaliação e anotações do título',
+    statements: `
+      ALTER TABLE media_items ADD COLUMN user_rating REAL;
+      ALTER TABLE media_items ADD COLUMN notes TEXT;
+
+      -- Unifica a escala: avaliações antigas de episódios (0,5–5,0) passam
+      -- para a escala de 10 pontos usada pela média automática das séries.
+      UPDATE episodes
+         SET user_rating = ROUND(user_rating * 2, 1)
+       WHERE user_rating IS NOT NULL
+         AND user_rating <= 5.0;
+    `,
+  },
+  {
+    version: 5,
+    name: 'nota IMDb',
+    statements: `
+      ALTER TABLE media_items ADD COLUMN imdb_id TEXT;
+      ALTER TABLE media_items ADD COLUMN imdb_rating REAL;
+    `,
+  },
 ];
 
 export const LATEST_DB_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;

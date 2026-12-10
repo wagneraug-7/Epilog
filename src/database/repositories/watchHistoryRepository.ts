@@ -162,6 +162,22 @@ export async function getEpisodeWatchHistory(
 }
 
 /**
+ * Contagem de visualizações de filmes (rewatches incluídos), agrupada por
+ * título. Episódios ficam de fora porque usam `episode_id`.
+ */
+export async function getMovieWatchCounts(
+  db: SqlExecutor
+): Promise<Map<number, number>> {
+  const rows = await db.getAllAsync<{ media_item_id: number; count: number }>(
+    `SELECT media_item_id, COUNT(*) AS count
+       FROM watch_history
+      WHERE episode_id IS NULL
+      GROUP BY media_item_id`
+  );
+  return new Map(rows.map((row) => [row.media_item_id, row.count]));
+}
+
+/**
  * Timeline global de visualizações (filmes e episódios), já com título,
  * temporada e episódio para exibição.
  */

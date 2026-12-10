@@ -32,20 +32,31 @@ export function MediaListRow({ item, onPress, progressLabel }: MediaListRowProps
         styles.container,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
     >
       <Poster posterPath={item.posterPath} title={item.title} width={54} height={80} radius={8} />
       <View style={styles.content}>
-        <AppText variant="bodyStrong" numberOfLines={2}>
+        <AppText variant="bodyStrong" numberOfLines={2} style={styles.title}>
           {item.title}
         </AppText>
         <View style={styles.metaRow}>
           <View style={[styles.dot, { backgroundColor: theme.statusColor(item.status) }]} />
-          <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={1}>
-            {[item.releaseYear ? String(item.releaseYear) : null, mediaTypeLabel(item.mediaType), statusLabel(item.status)]
+          <AppText
+            variant="caption"
+            color={theme.statusColor(item.status)}
+            numberOfLines={1}
+          >
+            {statusLabel(item.status)}
+          </AppText>
+          <AppText
+            variant="caption"
+            color={theme.colors.textMuted}
+            numberOfLines={1}
+            style={styles.metaText}
+          >
+            {[item.releaseYear ? String(item.releaseYear) : null, mediaTypeLabel(item.mediaType)]
               .filter(Boolean)
               .join(' · ')}
           </AppText>
@@ -74,18 +85,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 10,
-    borderRadius: 14,
-    borderWidth: 1,
+    padding: 12,
+    borderRadius: 16,
+    overflow: 'hidden',
   },
   content: {
     flex: 1,
-    gap: 4,
+    gap: 5,
+  },
+  title: {
+    letterSpacing: -0.1,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  metaText: {
+    flexShrink: 1,
   },
   dot: {
     width: 6,
@@ -93,8 +110,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   progress: {
-    gap: 4,
-    marginTop: 2,
+    gap: 5,
+    marginTop: 3,
   },
   progressText: {
     fontSize: 11,

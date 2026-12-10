@@ -31,11 +31,17 @@ export interface MediaRow {
   metadata_updated_at: string | null;
   created_at: string;
   updated_at: string;
+  user_rating: number | null;
+  notes: string | null;
+  imdb_id: string | null;
+  imdb_rating: number | null;
 }
 
 export interface MediaProgressRow extends MediaRow {
   episode_count: number | null;
   watched_episode_count: number | null;
+  episode_average_rating: number | null;
+  rated_episode_count: number | null;
 }
 
 export interface SeasonRow {
@@ -131,6 +137,10 @@ export function mapMediaRow(row: MediaRow): MediaItem {
     metadataUpdatedAt: row.metadata_updated_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    userRating: row.user_rating,
+    notes: row.notes,
+    imdbId: row.imdb_id,
+    imdbRating: row.imdb_rating,
   };
 }
 
@@ -139,6 +149,8 @@ export function mapMediaWithProgressRow(row: MediaProgressRow): MediaItemWithPro
     ...mapMediaRow(row),
     episodeCount: row.episode_count ?? 0,
     watchedEpisodeCount: row.watched_episode_count ?? 0,
+    episodeAverageRating: row.episode_average_rating,
+    ratedEpisodeCount: row.rated_episode_count ?? 0,
   };
 }
 

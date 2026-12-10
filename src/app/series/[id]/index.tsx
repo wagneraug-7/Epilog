@@ -6,6 +6,7 @@ import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import {
   deleteMediaItem,
   getMediaItemWithProgress,
+  updateMediaReview,
   updateMediaStatus,
 } from '@/database/repositories/mediaRepository';
 import {
@@ -26,6 +27,7 @@ import {
 } from '@/features/series/domain/progress';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { toGeneratedSeasonsFromBundle } from '@/features/media/domain/tmdbImport';
+import { fetchImdbRating } from '@/services/imdb/cinemetaService';
 import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
 import { describeTmdbError } from '@/services/tmdb/client';
 import { useAsyncData, toErrorMessage } from '@/hooks/useAsyncData';
@@ -44,6 +46,8 @@ import { SeriesProgressCard } from '@/components/media/SeriesProgressCard';
 import { SeasonListItem } from '@/components/media/SeasonListItem';
 import { SeasonFormSheet } from '@/components/media/SeasonFormSheet';
 import type { SeasonFormValues } from '@/components/media/SeasonFormSheet';
+import { MediaRatingSheet } from '@/components/media/MediaRatingSheet';
+import type { MediaReviewValue } from '@/components/media/MediaRatingSheet';
 import type { LibraryStatus, SeasonWithProgress } from '@/types/models';
 
 interface SeasonEditorState {
@@ -81,6 +85,7 @@ export default function SeriesDetailScreen() {
   );
 
   const [statusOpen, setStatusOpen] = useState(false);
+  const [ratingOpen, setRatingOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteSeason, setConfirmDeleteSeason] = useState<number | null>(null);
   const [seasonEditor, setSeasonEditor] = useState<SeasonEditorState | null>(null);
@@ -149,12 +154,17 @@ export default function SeriesDetailScreen() {
     try {
       await updateMediaStatus(db, item.id, status);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
       setBusy(false);
     }
+  };
+
+  const saveReview = async (review: MediaReviewValue) => {
+    if (!item) return;
+    await updateMediaReview(db, item.id, review);
+    bumpLibraryVersion();
   };
 
   const markNext = async () => {
@@ -164,7 +174,6 @@ export default function SeriesDetailScreen() {
     try {
       await setEpisodeWatched(db, nextEpisodeRecord.id, true);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -178,7 +187,6 @@ export default function SeriesDetailScreen() {
     try {
       await setSeasonWatched(db, seasonId, watched);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -194,6 +202,7 @@ export default function SeriesDetailScreen() {
     try {
       const bundle = await client.getSeriesBundle(item.tmdbId);
       const seasonsToApply = toGeneratedSeasonsFromBundle(bundle);
+      const imdbRating = await fetchImdbRating(bundle.media.imdbId, 'series');
       await refreshSeriesMetadata(db, item.id, {
         title: bundle.media.title,
         originalTitle: bundle.media.originalTitle,
@@ -206,10 +215,11 @@ export default function SeriesDetailScreen() {
         totalSeasons:
           seasonsToApply.filter((season) => season.seasonNumber > 0).length ||
           bundle.media.totalSeasons,
+        imdbId: bundle.media.imdbId,
+        imdbRating,
         seasons: seasonsToApply,
       });
       bumpLibraryVersion();
-      refresh();
       setActionInfo(
         bundle.warnings.length > 0
           ? `Metadados atualizados. ${bundle.warnings.join(' ')}`
@@ -256,7 +266,6 @@ export default function SeriesDetailScreen() {
       }
       setSeasonEditor(null);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setSeasonError(
         cause instanceof DuplicateSeasonError ? cause.message : toErrorMessage(cause)
@@ -275,7 +284,6 @@ export default function SeriesDetailScreen() {
       setConfirmDeleteSeason(null);
       setSeasonEditor(null);
       bumpLibraryVersion();
-      refresh();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -301,7 +309,6 @@ export default function SeriesDetailScreen() {
   return (
     <DetailScreen
       onBack={() => router.back()}
-      title={item?.title ?? 'Série'}
       headerRight={
         item ? (
           <SeriesHeaderActions
@@ -348,8 +355,11 @@ export default function SeriesDetailScreen() {
           <>
             <SeriesHeroHeader
               item={item}
+              episodeAverageRating={item.episodeAverageRating}
+              ratedEpisodeCount={item.ratedEpisodeCount}
               busy={busy}
               onChangeStatus={() => setStatusOpen(true)}
+              onOpenRating={() => setRatingOpen(true)}
             />
 
             <SeriesProgressCard
@@ -483,6 +493,21 @@ export default function SeriesDetailScreen() {
           void changeStatus(status);
         }}
       />
+
+      {item && ratingOpen ? (
+        <MediaRatingSheet
+          key={`review-${item.id}-${item.updatedAt}`}
+          visible
+          mediaType="series"
+          title="Avaliar série"
+          initialRating={item.userRating}
+          initialNotes={item.notes}
+          episodeAverageRating={item.episodeAverageRating}
+          ratedEpisodeCount={item.ratedEpisodeCount}
+          onClose={() => setRatingOpen(false)}
+          onSave={saveReview}
+        />
+      ) : null}
 
       {seasonEditor ? (
         <SeasonFormSheet

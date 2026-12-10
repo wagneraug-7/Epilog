@@ -14,6 +14,7 @@ import {
   parseBrDateToIsoDate,
 } from '@/utils/date';
 import { toErrorMessage } from '@/hooks/useAsyncData';
+import { formatUserRating } from '@/utils/format';
 import type { Episode } from '@/types/models';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { AppText } from '@/components/ui/AppText';
@@ -46,10 +47,10 @@ function parseRating(input: string): { value: number | null; error: string | nul
   const trimmed = input.trim().replace(',', '.');
   if (!trimmed) return { value: null, error: null };
   const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0.5 || value > 5) {
-    return { value: null, error: 'Use uma nota entre 0,5 e 5,0.' };
+  if (!Number.isFinite(value) || value < 0.1 || value > 10) {
+    return { value: null, error: 'Use uma nota entre 0,1 e 10,0.' };
   }
-  return { value, error: null };
+  return { value: Math.round(value * 10) / 10, error: null };
 }
 
 export function EpisodeDetailSheet({
@@ -64,7 +65,7 @@ export function EpisodeDetailSheet({
 }: EpisodeDetailSheetProps) {
   const theme = useTheme();
   const [rating, setRating] = useState(
-    episode.userRating !== null ? String(episode.userRating).replace('.', ',') : ''
+    episode.userRating !== null ? formatUserRating(episode.userRating) : ''
   );
   const [notes, setNotes] = useState(episode.notes ?? '');
   const [name, setName] = useState(episode.name ?? '');
@@ -266,12 +267,12 @@ export function EpisodeDetailSheet({
           <AppText variant="subtitle">Avaliação e anotações</AppText>
         </View>
         <Input
-          label="Sua nota (0,5 a 5,0)"
+          label="Sua nota (0,1 a 10,0)"
           value={rating}
           onChangeText={setRating}
-          placeholder="Ex.: 4,5"
+          placeholder="Ex.: 8,5"
           keyboardType="decimal-pad"
-          helper="Deixe vazio para remover a nota."
+          helper="Deixe vazio para remover a nota. O valor é arredondado para 1 casa decimal."
         />
         <Input
           label="Anotações"

@@ -15,11 +15,15 @@ interface AsyncState<T> {
   error: string | null;
   /** Dependências da requisição cujo resultado já foi aplicado. */
   resolvedDeps: readonly unknown[] | null;
+  /** Índice do refresh manual já aplicado (para separar pull-to-refresh). */
+  resolvedRefreshIndex: number;
 }
 
 export interface AsyncDataResult<T> {
   data: T | null;
   loading: boolean;
+  /** Pull-to-refresh manual em andamento (não inclui revalidações da biblioteca). */
+  refreshing: boolean;
   error: string | null;
   refresh: () => void;
   setData: (data: T) => void;
@@ -50,6 +54,7 @@ export function useAsyncData<T>(
     data: null,
     error: null,
     resolvedDeps: null,
+    resolvedRefreshIndex: 0,
   });
 
   const requestDeps: readonly unknown[] = [
@@ -74,7 +79,7 @@ export function useAsyncData<T>(
       .current()
       .then((data) => {
         if (!active) return;
-        setState({ data, error: null, resolvedDeps: effectDeps });
+        setState({ data, error: null, resolvedDeps: effectDeps, resolvedRefreshIndex: refreshIndex });
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -82,6 +87,7 @@ export function useAsyncData<T>(
           data: previous.data,
           error: toErrorMessage(error),
           resolvedDeps: effectDeps,
+          resolvedRefreshIndex: refreshIndex,
         }));
       });
 
@@ -100,11 +106,17 @@ export function useAsyncData<T>(
   }, []);
 
   const loading = enabled && !sameDeps(state.resolvedDeps, requestDeps);
+  const refreshing =
+    enabled &&
+    state.data !== null &&
+    refreshIndex !== state.resolvedRefreshIndex &&
+    !sameDeps(state.resolvedDeps, requestDeps);
 
   return {
     data: enabled ? state.data : null,
     error: enabled ? state.error : null,
     loading,
+    refreshing,
     refresh,
     setData,
   };

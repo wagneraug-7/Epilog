@@ -36,6 +36,8 @@ export function Button({
 }: ButtonProps) {
   const theme = useTheme();
   const isDisabled = disabled || loading;
+  const iconSize = size === 'sm' ? 15 : 18;
+  const hasLeading = loading || Boolean(icon);
 
   const palette = {
     primary: { background: theme.colors.accent, border: theme.colors.accent, text: theme.colors.accentText },
@@ -64,21 +66,27 @@ export function Button({
         },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={palette.text} />
-      ) : (
-        <View style={styles.content}>
-          {icon ? <Ionicons name={icon} size={size === 'sm' ? 15 : 18} color={palette.text} /> : null}
-          <AppText
-            variant="bodyStrong"
-            color={palette.text}
-            style={{ fontSize: FONT_SIZES[size] }}
-            numberOfLines={1}
-          >
-            {label}
-          </AppText>
+      {hasLeading ? (
+        <View style={[styles.leading, { width: iconSize, height: iconSize }]}>
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color={palette.text}
+              style={{ transform: [{ scale: iconSize / 20 }] }}
+            />
+          ) : (
+            <Ionicons name={icon!} size={iconSize} color={palette.text} />
+          )}
         </View>
-      )}
+      ) : null}
+      <AppText
+        variant="bodyStrong"
+        color={palette.text}
+        style={{ fontSize: FONT_SIZES[size] }}
+        numberOfLines={1}
+      >
+        {label}
+      </AppText>
     </Pressable>
   );
 }
@@ -90,10 +98,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-  },
-  content: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
+  },
+  leading: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

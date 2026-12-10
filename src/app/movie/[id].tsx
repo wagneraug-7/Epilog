@@ -6,6 +6,7 @@ import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import {
   deleteMediaItem,
   getMediaItemWithProgress,
+  updateMediaReview,
   updateMediaStatus,
 } from '@/database/repositories/mediaRepository';
 import { useAsyncData, toErrorMessage } from '@/hooks/useAsyncData';
@@ -22,6 +23,10 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StatusPicker } from '@/components/forms/StatusPicker';
 import { InfoRow } from '@/components/ui/InfoRow';
 import { WatchHistorySection } from '@/components/media/WatchHistorySection';
+import { MediaReviewCard } from '@/components/media/MediaReviewCard';
+import { ImdbRatingBadge } from '@/components/media/ImdbRatingBadge';
+import { MediaRatingSheet } from '@/components/media/MediaRatingSheet';
+import type { MediaReviewValue } from '@/components/media/MediaRatingSheet';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { formatDate, formatRelativeDate, formatRuntime } from '@/utils/date';
 import { mediaTypeLabel } from '@/utils/format';
@@ -45,6 +50,7 @@ export default function MovieDetailScreen() {
   );
 
   const [statusOpen, setStatusOpen] = useState(false);
+  const [ratingOpen, setRatingOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -63,6 +69,13 @@ export default function MovieDetailScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const saveReview = async (review: MediaReviewValue) => {
+    if (!movie) return;
+    await updateMediaReview(db, movie.id, review);
+    bumpLibraryVersion();
+    refresh();
   };
 
   const toggleWatched = async () => {
@@ -88,7 +101,6 @@ export default function MovieDetailScreen() {
   return (
     <DetailScreen
       onBack={() => router.back()}
-      title={movie?.title ?? 'Filme'}
       headerRight={
         movie ? (
           <Button
@@ -155,6 +167,7 @@ export default function MovieDetailScreen() {
                   <AppText variant="caption" color={theme.colors.textMuted}>
                     {movie.releaseYear ?? 'Ano desconhecido'}
                   </AppText>
+                  <ImdbRatingBadge rating={movie.imdbRating} />
                 </View>
                 {movie.runtime ? (
                   <AppText variant="caption" color={theme.colors.textMuted}>
@@ -173,6 +186,13 @@ export default function MovieDetailScreen() {
                 </View>
               </View>
             </View>
+
+            <MediaReviewCard
+              mediaType="movie"
+              userRating={movie.userRating}
+              notes={movie.notes}
+              onPress={() => setRatingOpen(true)}
+            />
 
             <View style={styles.actions}>
               <Button
@@ -253,6 +273,19 @@ export default function MovieDetailScreen() {
           void changeStatus(status);
         }}
       />
+
+      {movie && ratingOpen ? (
+        <MediaRatingSheet
+          key={`review-${movie.id}-${movie.updatedAt}`}
+          visible
+          mediaType="movie"
+          title="Avaliar filme"
+          initialRating={movie.userRating}
+          initialNotes={movie.notes}
+          onClose={() => setRatingOpen(false)}
+          onSave={saveReview}
+        />
+      ) : null}
 
       <ConfirmDialog
         visible={confirmDelete}
