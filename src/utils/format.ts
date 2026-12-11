@@ -25,6 +25,20 @@ export function tmdbStillUrl(
   return `https://image.tmdb.org/t/p/${size}${stillPath.startsWith('/') ? '' : '/'}${stillPath}`;
 }
 
+export type TmdbLogoSize = 'w45' | 'w92' | 'original';
+
+/** URL do logotipo de uma plataforma de streaming do TMDB. */
+export function tmdbLogoUrl(
+  logoPath: string | null | undefined,
+  size: TmdbLogoSize = 'w45'
+): string | null {
+  if (!logoPath) return null;
+  if (logoPath.startsWith('http://') || logoPath.startsWith('https://')) {
+    return logoPath;
+  }
+  return `https://image.tmdb.org/t/p/${size}${logoPath.startsWith('/') ? '' : '/'}${logoPath}`;
+}
+
 export function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
   return `${value.slice(0, Math.max(0, max - 1)).trimEnd()}…`;

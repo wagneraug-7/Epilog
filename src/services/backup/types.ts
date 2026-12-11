@@ -1,7 +1,7 @@
 import type { LibraryStatus, MediaType } from '@/types/models';
 
 export const BACKUP_FORMAT = 'epilog-backup';
-export const BACKUP_VERSION = 5;
+export const BACKUP_VERSION = 6;
 export const BACKUP_APP = 'Epilog';
 export const MAX_BACKUP_ITEMS = 20_000;
 export const MAX_BACKUP_EPISODES = 100_000;
@@ -22,6 +22,8 @@ export interface BackupEpisode {
   stillPath: string | null;
   userRating: number | null;
   notes: string | null;
+  /** Nota IMDb do episódio (v6+), de 0.1 a 10.0. */
+  imdbRating: number | null;
   watched: boolean;
   watchedAt: string | null;
   watchHistory?: BackupWatchEntry[];

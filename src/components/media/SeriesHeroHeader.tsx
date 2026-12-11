@@ -30,6 +30,8 @@ export interface SeriesHeroHeaderProps {
   busy: boolean;
   onChangeStatus: () => void;
   onOpenRating: () => void;
+  /** Exibido apenas quando há nota ou resenha para compartilhar. */
+  onShare?: () => void;
 }
 
 /** Bloco de identidade da série: pôster, títulos, status e avaliação pessoal. */
@@ -40,6 +42,7 @@ export function SeriesHeroHeader({
   busy,
   onChangeStatus,
   onOpenRating,
+  onShare,
 }: SeriesHeroHeaderProps) {
   const theme = useTheme();
   const productionLabel = productionStatusLabel(item.productionStatus);
@@ -96,37 +99,55 @@ export function SeriesHeroHeader({
         ratedEpisodeCount={ratedEpisodeCount}
         onPress={onOpenRating}
       />
+
+      {onShare ? (
+        <Button
+          label="Compartilhar avaliação"
+          icon="share-social-outline"
+          variant="secondary"
+          onPress={onShare}
+          fullWidth
+        />
+      ) : null}
     </View>
   );
 }
 
-export interface SeriesHeaderActionsProps {
+export interface MediaHeaderActionsProps {
+  /** Exibe o botão de atualizar quando o título veio do TMDB. */
   canRefreshTmdb: boolean;
   refreshing: boolean;
   onRefreshTmdb: () => void;
   onDelete: () => void;
+  refreshLabel?: string;
+  deleteLabel?: string;
 }
 
-/** Ações de cabeçalho do `DetailScreen`: atualizar TMDB e remover da biblioteca. */
-export function SeriesHeaderActions({
+/**
+ * Ações de cabeçalho do `DetailScreen`: atualizar metadados (TMDB + IMDb) e
+ * remover da biblioteca. Compartilhado entre filmes e séries.
+ */
+export function MediaHeaderActions({
   canRefreshTmdb,
   refreshing,
   onRefreshTmdb,
   onDelete,
-}: SeriesHeaderActionsProps) {
+  refreshLabel = 'Atualizar metadados do TMDB',
+  deleteLabel = 'Remover da biblioteca',
+}: MediaHeaderActionsProps) {
   return (
     <View style={styles.headerActions}>
       {canRefreshTmdb ? (
         <IconButton
           icon="refresh"
-          accessibilityLabel="Atualizar metadados do TMDB"
+          accessibilityLabel={refreshLabel}
           onPress={onRefreshTmdb}
           disabled={refreshing}
         />
       ) : null}
       <IconButton
         icon="trash-outline"
-        accessibilityLabel="Remover série da biblioteca"
+        accessibilityLabel={deleteLabel}
         onPress={onDelete}
       />
     </View>

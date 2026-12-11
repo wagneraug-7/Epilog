@@ -2,8 +2,14 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 
-/** Evita carregar arquivos gigantes na memória por engano. */
-export const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024;
+import {
+  BackupFileTooLargeError,
+  BackupReadError,
+  MAX_BACKUP_FILE_BYTES,
+  readBackupText,
+} from './fileContents';
+
+export { MAX_BACKUP_FILE_BYTES };
 
 export interface PickedBackupFile {
   fileName: string;
@@ -58,6 +64,22 @@ export async function shareBackupFile(file: File): Promise<void> {
   });
 }
 
+/** Lê a URI com o `File` do expo-file-system (cópia em cache). */
+async function readFromFile(uri: string): Promise<string> {
+  return new File(uri).text();
+}
+
+/**
+ * Lê a URI com `fetch`, usado como plano B quando o SAF nega acesso direto
+ * (`content://`) ou quando o `File` não consegue abrir o arquivo.
+ */
+async function readFromFetch(uri: string): Promise<string> {
+  const response = await fetch(uri);
+  const contents = await response.text();
+  if (!contents) throw new Error('Arquivo vazio.');
+  return contents;
+}
+
 /**
  * Abre o seletor de arquivos e lê o conteúdo do backup escolhido.
  * Retorna `null` quando o usuário cancela a seleção.
@@ -66,7 +88,9 @@ export async function pickBackupFile(): Promise<PickedBackupFile | null> {
   let result: DocumentPicker.DocumentPickerResult;
   try {
     result = await DocumentPicker.getDocumentAsync({
-      type: ['application/json', 'text/plain', 'application/octet-stream'],
+      // `*/*` evita que o Android esconda o backup por causa do MIME informado
+      // pelo provedor (às vezes `application/octet-stream` ou vazio).
+      type: ['application/json', 'text/plain', '*/*'],
       copyToCacheDirectory: true,
       multiple: false,
     });
@@ -80,17 +104,17 @@ export async function pickBackupFile(): Promise<PickedBackupFile | null> {
     throw new Error('Nenhum arquivo foi selecionado.');
   }
   if (asset.size !== undefined && asset.size > MAX_BACKUP_FILE_BYTES) {
-    throw new Error('O arquivo escolhido é grande demais para ser um backup do Epilog.');
+    throw new BackupFileTooLargeError();
   }
 
   try {
-    const file = new File(asset.uri);
-    const contents = await file.text();
-    if (contents.length > MAX_BACKUP_FILE_BYTES) {
-      throw new Error('O arquivo escolhido é grande demais para ser um backup do Epilog.');
-    }
+    const { contents } = await readBackupText(
+      { uri: asset.uri },
+      { readFile: readFromFile, readFetch: readFromFetch }
+    );
     return { fileName: asset.name, contents };
   } catch (error) {
+    if (error instanceof BackupReadError) throw error;
     throw new Error(`Não foi possível ler o arquivo selecionado. ${backupErrorMessage(error)}`);
   }
 }

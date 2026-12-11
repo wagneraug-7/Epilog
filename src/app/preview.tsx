@@ -15,7 +15,7 @@ import {
   createInputFromTmdbMovie,
   createInputFromTmdbSeries,
 } from '@/features/media/domain/tmdbImport';
-import { fetchImdbRating } from '@/services/imdb/cinemetaService';
+import { fetchImdbMetadata } from '@/services/imdb/cinemetaService';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { bumpLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -28,6 +28,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/EmptyState';
 import { StatusPicker } from '@/components/forms/StatusPicker';
 import { PreviewSeasonSection } from '@/components/media/PreviewSeasonSection';
+import { WatchProvidersSection } from '@/components/media/WatchProvidersSection';
+import { ImdbRatingBadge } from '@/components/media/ImdbRatingBadge';
 import { mediaTypeLabel } from '@/utils/format';
 import { formatRuntime } from '@/utils/date';
 import type { TmdbSeasonEpisode } from '@/services/tmdb/types';
@@ -54,10 +56,12 @@ export default function PreviewScreen() {
       const existing = await findMediaByTmdbId(db, mediaType, tmdbId);
       if (mediaType === 'movie') {
         const details = await client.getMovieDetails(tmdbId);
-        return { existing, movie: details, bundle: null };
+        const imdb = await fetchImdbMetadata(details.imdbId, 'movie');
+        return { existing, movie: details, bundle: null, imdb };
       }
       const bundle = await client.getSeriesBundle(tmdbId);
-      return { existing, movie: null, bundle };
+      const imdb = await fetchImdbMetadata(bundle.media.imdbId, 'series');
+      return { existing, movie: null, bundle, imdb };
     },
     [db, client, mediaType, tmdbId, validId]
   );
@@ -68,6 +72,17 @@ export default function PreviewScreen() {
   }, [data]);
 
   const bundle = data?.bundle ?? null;
+
+  /** Notas IMDb por temporada/episódio, usadas nos cartões da prévia. */
+  const imdbRatingsBySeason = useMemo(() => {
+    const map: Record<number, Record<number, number>> = {};
+    for (const episode of data?.imdb.episodes ?? []) {
+      const season = map[episode.seasonNumber] ?? {};
+      season[episode.episodeNumber] = episode.rating;
+      map[episode.seasonNumber] = season;
+    }
+    return map;
+  }, [data]);
 
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [episodesBySeason, setEpisodesBySeason] = useState<
@@ -159,12 +174,10 @@ export default function PreviewScreen() {
     setSaving(true);
     setSaveError(null);
     try {
-      const tmdbDetails = data.movie ?? data.bundle?.media ?? null;
-      const imdbRating = await fetchImdbRating(tmdbDetails?.imdbId ?? null, mediaType);
       const input = data.movie
         ? createInputFromTmdbMovie(data.movie, status)
-        : createInputFromTmdbSeries(data.bundle!, status);
-      const id = await createMediaItem(db, { ...input, imdbRating });
+        : createInputFromTmdbSeries(data.bundle!, status, data.imdb.episodes);
+      const id = await createMediaItem(db, { ...input, imdbRating: data.imdb.rating });
       bumpLibraryVersion();
       router.replace(
         mediaType === 'movie'
@@ -270,6 +283,7 @@ export default function PreviewScreen() {
                   <AppText variant="caption" color={theme.colors.textMuted}>
                     {details?.releaseYear ?? data.bundle?.media.releaseYear ?? 'Ano desconhecido'}
                   </AppText>
+                  <ImdbRatingBadge rating={data.imdb.rating} />
                 </View>
                 {(details?.runtime ?? data.bundle?.media.runtime) ? (
                   <AppText variant="caption" color={theme.colors.textMuted}>
@@ -292,6 +306,10 @@ export default function PreviewScreen() {
                 </AppText>
               </View>
             ) : null}
+
+            <WatchProvidersSection
+              providers={details?.watchProviders ?? data.bundle?.media.watchProviders ?? null}
+            />
 
             {data.existing ? null : (
               <>
@@ -358,6 +376,7 @@ export default function PreviewScreen() {
                         loading={loadingSeason === season.seasonNumber}
                         error={seasonErrors[season.seasonNumber] ?? null}
                         episodes={episodesBySeason[season.seasonNumber] ?? null}
+                        imdbRatings={imdbRatingsBySeason[season.seasonNumber]}
                         onToggle={() => toggleSeason(season.seasonNumber)}
                         onRetry={() => void loadSeason(season.seasonNumber)}
                       />

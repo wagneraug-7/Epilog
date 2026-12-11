@@ -429,9 +429,9 @@ describe('repositório de séries', () => {
     }
   });
 
-  it('aplica as migrações v2–v5 com as colunas e tabela esperadas', async () => {
-    expect(LATEST_DB_VERSION).toBe(5);
-    expect(await getUserVersion(db)).toBe(5);
+  it('aplica as migrações v2–v6 com as colunas e tabela esperadas', async () => {
+    expect(LATEST_DB_VERSION).toBe(6);
+    expect(await getUserVersion(db)).toBe(6);
 
     const columns = await db.getAllAsync<{ name: string; type: string }>(
       'PRAGMA table_info(episodes)'
@@ -440,6 +440,7 @@ describe('repositório de séries', () => {
 
     expect(byName.get('user_rating')).toBe('REAL');
     expect(byName.get('notes')).toBe('TEXT');
+    expect(byName.get('imdb_rating')).toBe('REAL');
 
     const mediaColumns = await db.getAllAsync<{ name: string; type: string }>(
       'PRAGMA table_info(media_items)'
@@ -451,6 +452,12 @@ describe('repositório de séries', () => {
     expect(mediaByName.get('notes')).toBe('TEXT');
     expect(mediaByName.get('imdb_id')).toBe('TEXT');
     expect(mediaByName.get('imdb_rating')).toBe('REAL');
+    expect(mediaByName.get('watch_providers_json')).toBe('TEXT');
+
+    const cacheTable = await db.getFirstAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'external_recommendations_cache'"
+    );
+    expect(cacheTable?.name).toBe('external_recommendations_cache');
 
     const watchColumns = await db.getAllAsync<{ name: string; type: string }>(
       'PRAGMA table_info(watch_history)'
@@ -485,7 +492,7 @@ describe('repositório de séries', () => {
         [season.lastInsertRowId, 'Episódio legado']
       );
 
-      expect(await migrate(legacy)).toBe(5);
+      expect(await migrate(legacy)).toBe(6);
 
       const episode = await legacy.getFirstAsync<{
         name: string;
@@ -498,7 +505,7 @@ describe('repositório de séries', () => {
         user_rating: null,
         notes: null,
       });
-      expect(await getUserVersion(legacy)).toBe(5);
+      expect(await getUserVersion(legacy)).toBe(6);
     } finally {
       legacy.close();
     }
@@ -534,8 +541,8 @@ describe('repositório de séries', () => {
         );
       }
 
-      expect(await migrate(legacy)).toBe(5);
-      expect(await getUserVersion(legacy)).toBe(5);
+      expect(await migrate(legacy)).toBe(6);
+      expect(await getUserVersion(legacy)).toBe(6);
 
       const ratings = await legacy.getAllAsync<{
         episode_number: number;

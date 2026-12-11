@@ -46,9 +46,10 @@ interface EpisodeDraft {
 export default function SeasonScreen() {
   const db = useDatabaseExecutor();
   const theme = useTheme();
-  const params = useLocalSearchParams<{ id?: string; seasonId?: string }>();
+  const params = useLocalSearchParams<{ id?: string; seasonId?: string; episodeId?: string }>();
   const seriesId = Number(params.id ?? '');
   const seasonId = Number(params.seasonId ?? '');
+  const requestedEpisodeId = Number(params.episodeId ?? '');
   const validIds =
     Number.isInteger(seriesId) && seriesId > 0 && Number.isInteger(seasonId) && seasonId > 0;
 
@@ -80,8 +81,18 @@ export default function SeasonScreen() {
   const [editor, setEditor] = useState<EpisodeDraft | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [detailEpisodeId, setDetailEpisodeId] = useState<number | null>(null);
+  const [requestedDismissed, setRequestedDismissed] = useState(false);
   const [confirmDeleteEpisode, setConfirmDeleteEpisode] = useState<number | null>(null);
   const [confirmMarkPrevious, setConfirmMarkPrevious] = useState<number | null>(null);
+
+  // Abre diretamente o episódio pedido pelo ranking até que o usuário o feche.
+  const requestedEpisode =
+    !requestedDismissed &&
+    Number.isInteger(requestedEpisodeId) &&
+    requestedEpisodeId > 0
+      ? episodes.find((episode) => episode.id === requestedEpisodeId) ?? null
+      : null;
+  const activeEpisodeId = detailEpisodeId ?? requestedEpisode?.id ?? null;
 
   const watchedCount = episodes.filter((episode) => episode.watched).length;
   const allWatched = episodes.length > 0 && watchedCount === episodes.length;
@@ -191,13 +202,18 @@ export default function SeasonScreen() {
     }
   };
 
-  const episodeDetail = episodes.find((episode) => episode.id === detailEpisodeId) ?? null;
+  const episodeDetail = episodes.find((episode) => episode.id === activeEpisodeId) ?? null;
+
+  const closeEpisodeDetail = () => {
+    setDetailEpisodeId(null);
+    setRequestedDismissed(true);
+  };
 
   const saveEpisodeDetails = async (patch: EpisodeDetailPatch) => {
     if (!episodeDetail) return;
     await updateEpisode(db, episodeDetail.id, patch);
     bumpLibraryVersion();
-    setDetailEpisodeId(null);
+    closeEpisodeDetail();
   };
 
   const toggleEpisodeFromDetail = async (watchedAt?: string) => {
@@ -451,13 +467,15 @@ export default function SeasonScreen() {
           episode={episodeDetail}
           mediaItemId={item.id}
           seasonNumber={season.seasonNumber}
+          seriesTitle={item.title}
+          seriesPosterPath={item.posterPath}
           isManual={isManual}
-          onClose={() => setDetailEpisodeId(null)}
+          onClose={closeEpisodeDetail}
           onToggleWatched={toggleEpisodeFromDetail}
           onSave={saveEpisodeDetails}
           onRequestDelete={() => {
             setConfirmDeleteEpisode(episodeDetail.id);
-            setDetailEpisodeId(null);
+            closeEpisodeDetail();
           }}
         />
       ) : null}

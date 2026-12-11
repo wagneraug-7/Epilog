@@ -74,6 +74,7 @@ function ThemedApp() {
         }}
       >
         <Stack.Screen name="leaderboard" options={{ title: 'Ranking' }} />
+        <Stack.Screen name="reviews" options={{ title: 'Resenhas' }} />
         {/* Telas de detalhe mantêm o topo limpo: o título da obra aparece no corpo. */}
         <Stack.Screen name="movie/[id]" options={{ title: '' }} />
         <Stack.Screen name="series/[id]" options={{ title: '' }} />

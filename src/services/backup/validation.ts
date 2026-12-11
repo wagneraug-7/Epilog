@@ -174,6 +174,7 @@ function validateEpisode(
       version
     ),
     notes: readNullableString(value, 'notes', path),
+    imdbRating: readNullableNumber(value, 'imdbRating', path),
     watched: readBoolean(value, 'watched', path),
     watchedAt: readNullableString(value, 'watchedAt', path),
     watchHistory: validateWatchHistory(value.watchHistory, `${path}.watchHistory`),

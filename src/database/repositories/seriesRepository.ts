@@ -79,15 +79,16 @@ export async function insertEpisode(
   const result = await db.runAsync(
     `INSERT INTO episodes
       (season_id, episode_number, tmdb_id, name, overview, air_date, runtime, still_path, watched, watched_at,
-       user_rating, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       user_rating, notes, imdb_rating)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(season_id, episode_number) DO UPDATE SET
        tmdb_id = excluded.tmdb_id,
        name = excluded.name,
        overview = excluded.overview,
        air_date = excluded.air_date,
        runtime = excluded.runtime,
-       still_path = excluded.still_path`,
+       still_path = excluded.still_path,
+       imdb_rating = COALESCE(excluded.imdb_rating, episodes.imdb_rating)`,
     [
       seasonId,
       episode.episodeNumber,
@@ -101,6 +102,7 @@ export async function insertEpisode(
       episode.watchedAt ?? null,
       episode.userRating ?? null,
       episode.notes ?? null,
+      episode.imdbRating ?? null,
     ]
   );
   return result.lastInsertRowId;
@@ -527,6 +529,7 @@ export async function updateEpisode(
     runtime?: number | null;
     userRating?: number | null;
     notes?: string | null;
+    imdbRating?: number | null;
   }
 ): Promise<void> {
   const assignments: string[] = [];
@@ -557,11 +560,46 @@ export async function updateEpisode(
     assignments.push('notes = ?');
     params.push(patch.notes);
   }
+  if (patch.imdbRating !== undefined) {
+    assignments.push('imdb_rating = ?');
+    params.push(patch.imdbRating);
+  }
   if (assignments.length === 0) return;
   await db.runAsync(`UPDATE episodes SET ${assignments.join(', ')} WHERE id = ?`, [
     ...params,
     episodeId,
   ]);
+}
+
+/**
+ * Backfill das notas IMDb de episódios já existentes.
+ *
+ * A fonte (Cinemeta) entrega a nota por temporada/episódio; o casamento é
+ * feito por `season_number` + `episode_number`. Episódios sem nota na fonte
+ * permanecem inalterados.
+ */
+export async function backfillEpisodeImdbRatings(
+  db: SqlExecutor,
+  mediaItemId: number,
+  ratings: readonly { seasonNumber: number; episodeNumber: number; rating: number }[]
+): Promise<number> {
+  let updated = 0;
+  await db.withTransactionAsync(async () => {
+    for (const entry of ratings) {
+      const result = await db.runAsync(
+        `UPDATE episodes
+            SET imdb_rating = ?
+          WHERE episode_number = ?
+            AND season_id IN (
+              SELECT id FROM seasons
+               WHERE media_item_id = ? AND season_number = ?
+            )`,
+        [entry.rating, entry.episodeNumber, mediaItemId, entry.seasonNumber]
+      );
+      updated += result.changes;
+    }
+  });
+  return updated;
 }
 
 export async function deleteEpisode(db: SqlExecutor, episodeId: number): Promise<void> {
@@ -610,6 +648,7 @@ export async function refreshSeriesMetadata(
               total_seasons = COALESCE(?, total_seasons),
               imdb_id = COALESCE(?, imdb_id),
               imdb_rating = COALESCE(?, imdb_rating),
+              watch_providers_json = COALESCE(?, watch_providers_json),
               metadata_updated_at = ?,
               updated_at = ?
         WHERE id = ?`,
@@ -625,6 +664,7 @@ export async function refreshSeriesMetadata(
         input.totalSeasons ?? null,
         input.imdbId ?? null,
         input.imdbRating ?? null,
+        input.watchProviders ? JSON.stringify(input.watchProviders) : null,
         timestamp,
         timestamp,
         mediaItemId,

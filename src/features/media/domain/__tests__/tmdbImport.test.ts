@@ -19,6 +19,7 @@ function createMovieDetails(): TmdbMediaDetails {
     productionStatus: 'Released',
     totalSeasons: null,
     imdbId: 'tt0133093',
+    watchProviders: null,
   };
 }
 
@@ -37,6 +38,7 @@ function createBundle(): TmdbSeriesBundle {
       productionStatus: 'Ended',
       totalSeasons: 2,
       imdbId: 'tt0903747',
+      watchProviders: null,
     },
     // O cliente TMDB já entrega ordenado, mas a conversão garante a ordem.
     seasons: [

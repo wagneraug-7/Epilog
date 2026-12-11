@@ -1,6 +1,8 @@
 import {
   fetchImdbRating,
   normalizeImdbRating,
+  parseImdbApiDevRating,
+  parseJsonLdRating,
 } from '@/services/imdb/cinemetaService';
 
 function jsonResponse(body: unknown, ok = true): Response {
@@ -108,6 +110,100 @@ describe('fetchImdbRating', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('cadeia de fallback do IMDb', () => {
+  function htmlResponse(html: string, ok = true): Response {
+    return { ok, text: async () => html } as Response;
+  }
+
+  it('usa o JSON-LD da página do IMDb quando o Cinemeta não traz nota', async () => {
+    const calls: string[] = [];
+    const fetchImpl = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('v3-cinemeta')) return jsonResponse({ meta: { imdbRating: 'N/A' } });
+      if (url.includes('suggestion')) return jsonResponse({ d: [{ id: 'tt0133093' }] });
+      if (url.includes('imdb.com/title')) {
+        return htmlResponse(
+          `<html><script type="application/ld+json">{"@type":"Movie","aggregateRating":{"ratingValue":8.7}}</script></html>`
+        );
+      }
+      return jsonResponse({}, false);
+    }) as unknown as typeof fetch;
+
+    await expect(fetchImdbRating('tt0133093', 'movie', { fetchImpl })).resolves.toBe(8.7);
+    expect(calls.some((url) => url.includes('imdb.com/title/tt0133093'))).toBe(true);
+  });
+
+  it('usa o api.imdbapi.dev como última fonte', async () => {
+    const calls: string[] = [];
+    const fetchImpl = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('api.imdbapi.dev')) {
+        return jsonResponse({ id: 'tt0133093', rating: { aggregateRating: 9.1 } });
+      }
+      return jsonResponse({}, false);
+    }) as unknown as typeof fetch;
+
+    await expect(fetchImdbRating('tt0133093', 'movie', { fetchImpl })).resolves.toBe(9.1);
+    expect(calls.at(-1)).toContain('api.imdbapi.dev/titles/tt0133093');
+  });
+
+  it('mantém as notas de episódios mesmo quando a nota geral vem de outra fonte', async () => {
+    const fetchImpl = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('v3-cinemeta')) {
+        return jsonResponse({
+          meta: { videos: [{ season: 1, episode: 2, rating: '8.4' }] },
+        });
+      }
+      if (url.includes('suggestion')) {
+        return jsonResponse({ d: [{ id: 'tt0903747', rating: 9.5 }] });
+      }
+      return jsonResponse({}, false);
+    }) as unknown as typeof fetch;
+
+    await expect(fetchImdbRating('tt0903747', 'series', { fetchImpl })).resolves.toBe(9.5);
+  });
+});
+
+describe('parseJsonLdRating', () => {
+  it('encontra ratingValue em blocos JSON-LD válidos', () => {
+    const html = `
+      <script type="application/ld+json">{"@type":"TVSeries"}</script>
+      <script type="application/ld+json">
+        {"@type":"TVSeries","aggregateRating":{"@type":"AggregateRating","ratingValue":"9.5","ratingCount":2000}}
+      </script>`;
+    expect(parseJsonLdRating(html)).toBe(9.5);
+  });
+
+  it('ignora blocos inválidos e usa o regex como último recurso', () => {
+    const html = `{ "ratingValue": 8.1 }`;
+    expect(parseJsonLdRating(html)).toBe(8.1);
+  });
+
+  it('retorna null sem nota confiável', () => {
+    expect(parseJsonLdRating('')).toBeNull();
+    expect(parseJsonLdRating('<html><body>Sem nota</body></html>')).toBeNull();
+    expect(parseJsonLdRating(`{"ratingValue":"N/A"}`)).toBeNull();
+  });
+});
+
+describe('parseImdbApiDevRating', () => {
+  it('aceita rating numérico, textual e aninhado', () => {
+    expect(parseImdbApiDevRating({ rating: 8.8 })).toBe(8.8);
+    expect(parseImdbApiDevRating({ rating: '9.1' })).toBe(9.1);
+    expect(parseImdbApiDevRating({ rating: { aggregateRating: 7.4 } })).toBe(7.4);
+    expect(parseImdbApiDevRating({ rating: { value: 6.2 } })).toBe(6.2);
+  });
+
+  it('retorna null para respostas inesperadas', () => {
+    expect(parseImdbApiDevRating(null)).toBeNull();
+    expect(parseImdbApiDevRating('8.8')).toBeNull();
+    expect(parseImdbApiDevRating({ rating: { aggregateRating: 0 } })).toBeNull();
   });
 });
 

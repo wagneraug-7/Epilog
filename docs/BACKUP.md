@@ -7,9 +7,9 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 ```json
 {
   "format": "epilog-backup",
-  "version": 5,
+  "version": 6,
   "app": "Epilog",
-  "appVersion": "1.2.0",
+  "appVersion": "1.3.0",
   "exportedAt": "2026-12-01T12:00:00.000Z",
   "items": [
     {
@@ -80,7 +80,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | Campo | Regra |
 | --- | --- |
 | `format` | Deve ser exatamente `epilog-backup`. |
-| `version` | Inteiro; versões suportadas: `1` (legado), `2`, `3`, `4` e `5` (atual). |
+| `version` | Inteiro; versões suportadas: `1` (legado), `2`, `3`, `4`, `5` e `6` (atual). |
 | `app` | Deve ser `Epilog`. |
 | `appVersion` | String com a versão do app que exportou. |
 | `exportedAt` | Data/hora ISO 8601 da exportação. |
@@ -140,6 +140,7 @@ O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para s
 | `stillPath` | string ou `null` |
 | `userRating` | número ou `null` (0,1 a 10,0; opcional em backups v1) |
 | `notes` | string ou `null` (opcional em backups v1) |
+| `imdbRating` | número ou `null` (nota IMDb do episódio, v6+) |
 | `watched` | booleano |
 | `watchedAt` | data ISO ou `null` (obrigatória quando `watched` for `true`) |
 | `watchHistory` | lista de visualizações (v3+). Ver seção abaixo. |
@@ -171,6 +172,8 @@ A partir da versão **4**, o backup também inclui `userRating` e `notes` no pr�
 
 A partir da versão **5**, o backup inclui `imdbId` e `imdbRating` no título. Em backups **v1–v4** os dois campos são normalizados para `null`. Na mesclagem, apenas valores ausentes no banco local são preenchidos, então uma nota IMDb já salva nunca é apagada por um backup mais antigo.
 
+A partir da versão **6**, o backup inclui também `imdbRating` em cada episódio. Em backups **v1–v5** o campo é normalizado para `null`; na importação, notas IMDb ausentes no banco local são preenchidas sem sobrescrever valores existentes.
+
 ## Limites de segurança
 
 - Máximo de **20.000 títulos**.
@@ -200,3 +203,12 @@ A partir da versão **5**, o backup inclui `imdbId` e `imdbRating` no título. E
 - Exporte um backup antes de trocar de aparelho, desinstalar o app ou atualizar metadados em massa.
 - Guarde o arquivo em local seguro: ele contém todo o seu histórico.
 - Não edite o JSON manualmente sem manter os campos obrigatórios e os tipos acima.
+
+## Importação no Android
+
+O seletor de arquivos usa o Storage Access Framework (SAF), que pode devolver uma URI `content://` de provedores diferentes (Downloads, Google Drive, armazenamento interno etc.). Para evitar falhas de permissão:
+
+1. o app pede uma **cópia em cache** do arquivo (`copyToCacheDirectory`) e prioriza essa cópia na leitura;
+2. se a leitura direta falhar, tenta `fetch` na mesma URI;
+3. aceita `application/json`, `text/plain` e `*/*`, pois alguns provedores informam o tipo errado ou vazio;
+4. arquivos acima de **25 MB** são recusados antes da validação.

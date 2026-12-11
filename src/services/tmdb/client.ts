@@ -1,13 +1,16 @@
 import type { SqlExecutor } from '@/database/executor';
 import { getSetting, SETTINGS_KEYS } from '@/database/repositories/settingsRepository';
-import type { GeneratedSeason } from '@/types/models';
+import type { GeneratedSeason, WatchProvider, WatchProviders } from '@/types/models';
 import { mapWithConcurrency } from '@/utils/concurrency';
 import type {
   RawMovieDetails,
   RawMovieSearchResponse,
+  RawRecommendationsResponse,
   RawSeasonDetails,
   RawTvDetails,
   RawTvSearchResponse,
+  RawWatchProviderEntry,
+  RawWatchProviderRegion,
   TmdbMediaDetails,
   TmdbMediaType,
   TmdbSearchFilter,
@@ -77,6 +80,8 @@ export interface TmdbClient {
   hasApiKey(): Promise<boolean>;
   testApiKey(): Promise<void>;
   search(query: string, filter: TmdbSearchFilter): Promise<TmdbSearchItem[]>;
+  /** Recomendações do TMDB para um título-base (`/recommendations`). */
+  getRecommendations(tmdbId: number, mediaType: TmdbMediaType): Promise<TmdbSearchItem[]>;
   getMovieDetails(tmdbId: number): Promise<TmdbMediaDetails>;
   getSeriesDetails(tmdbId: number): Promise<TmdbMediaDetails>;
   getSeriesBundle(tmdbId: number): Promise<TmdbSeriesBundle>;
@@ -95,6 +100,45 @@ function cleanText(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
+function mapProviderList(value: RawWatchProviderEntry[] | undefined): WatchProvider[] {
+  if (!Array.isArray(value)) return [];
+  const providers = new Map<number, WatchProvider>();
+  for (const entry of value) {
+    if (!entry || typeof entry.provider_id !== 'number') continue;
+    const providerName = cleanText(entry.provider_name);
+    if (!providerName) continue;
+    providers.set(entry.provider_id, {
+      providerId: entry.provider_id,
+      providerName,
+      logoPath: cleanText(entry.logo_path),
+    });
+  }
+  return [...providers.values()];
+}
+
+/**
+ * Mapeia `watch/providers` do TMDB, restrito à região `BR`.
+ *
+ * Retorna `null` quando o TMDB não cadastrou nenhum provedor para o título no
+ * Brasil; nesse caso a interface exibe "Indisponível em streaming no Brasil".
+ */
+function mapWatchProviders(
+  raw: RawMovieDetails | RawTvDetails,
+  fallback?: RawMovieDetails | RawTvDetails
+): WatchProviders | null {
+  const region: RawWatchProviderRegion | undefined =
+    raw['watch/providers']?.results?.BR ??
+    fallback?.['watch/providers']?.results?.BR;
+  if (!region) return null;
+  return {
+    region: 'BR',
+    link: cleanText(region.link),
+    flatrate: mapProviderList(region.flatrate),
+    rent: mapProviderList(region.rent),
+    buy: mapProviderList(region.buy),
+  };
+}
+
 function mapMovieDetails(raw: RawMovieDetails, fallback?: RawMovieDetails): TmdbMediaDetails {
   const source = fallback ?? raw;
   return {
@@ -111,6 +155,7 @@ function mapMovieDetails(raw: RawMovieDetails, fallback?: RawMovieDetails): Tmdb
     totalSeasons: null,
     imdbId:
       cleanText(raw.external_ids?.imdb_id) ?? cleanText(source.external_ids?.imdb_id),
+    watchProviders: mapWatchProviders(raw, source),
   };
 }
 
@@ -137,6 +182,7 @@ function mapTvDetails(raw: RawTvDetails, fallback?: RawTvDetails): TmdbMediaDeta
     totalSeasons: raw.number_of_seasons ?? source.number_of_seasons ?? null,
     imdbId:
       cleanText(raw.external_ids?.imdb_id) ?? cleanText(source.external_ids?.imdb_id),
+    watchProviders: mapWatchProviders(raw, source),
   };
 }
 
@@ -221,7 +267,7 @@ export function createTmdbClient(
   async function requestPair<T extends RawMovieDetails | RawTvDetails>(
     path: string
   ): Promise<{ primary: T; fallback: T | null }> {
-    const params = { append_to_response: 'external_ids' };
+    const params = { append_to_response: 'external_ids,watch/providers' };
     const primary = await request<T>(path, params);
     const missingOverview = !cleanText(primary.overview);
     const missingTitle = !cleanText(
@@ -295,6 +341,41 @@ export function createTmdbClient(
   async function getMovieDetails(tmdbId: number): Promise<TmdbMediaDetails> {
     const { primary, fallback } = await requestPair<RawMovieDetails>(`/movie/${tmdbId}`);
     return mapMovieDetails(primary, fallback ?? undefined);
+  }
+
+  /**
+   * Recomendações do TMDB para um título que o usuário já possui.
+   *
+   * O endpoint é separado por tipo (`/movie` ou `/tv`) e devolve títulos do
+   * mesmo tipo, com dados básicos de cartaz e sinopse.
+   */
+  async function getRecommendations(
+    tmdbId: number,
+    mediaType: TmdbMediaType
+  ): Promise<TmdbSearchItem[]> {
+    const path =
+      mediaType === 'movie'
+        ? `/movie/${tmdbId}/recommendations`
+        : `/tv/${tmdbId}/recommendations`;
+    const response = await request<RawRecommendationsResponse>(path, {});
+    const results: TmdbSearchItem[] = [];
+
+    for (const raw of response.results ?? []) {
+      const title = cleanText(raw.title ?? raw.name) ?? cleanText(raw.original_title ?? raw.original_name);
+      if (!title) continue;
+      results.push({
+        tmdbId: raw.id,
+        mediaType,
+        title,
+        originalTitle: cleanText(raw.original_title ?? raw.original_name),
+        overview: cleanText(raw.overview),
+        posterPath: raw.poster_path ?? null,
+        releaseYear: parseYear(raw.release_date ?? raw.first_air_date),
+        popularity: raw.popularity ?? 0,
+      });
+    }
+
+    return results;
   }
 
   async function getSeriesDetails(tmdbId: number): Promise<TmdbMediaDetails> {
@@ -419,6 +500,7 @@ export function createTmdbClient(
     },
     testApiKey,
     search,
+    getRecommendations,
     getMovieDetails,
     getSeriesDetails,
     getSeriesBundle,

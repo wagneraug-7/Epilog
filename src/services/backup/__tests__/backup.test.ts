@@ -153,7 +153,7 @@ describe('backup', () => {
       });
 
       const backup = await exportBackup(source, '1.0.0');
-      expect(backup.version).toBe(5);
+      expect(backup.version).toBe(6);
       expect(backup.version).toBe(BACKUP_VERSION);
 
       const exported = backup.items
@@ -231,7 +231,7 @@ describe('backup', () => {
       );
 
       const backup = await exportBackup(source, '1.3.0');
-      expect(backup.version).toBe(5);
+      expect(backup.version).toBe(6);
       const movie = backup.items.find((item) => item.mediaType === 'movie');
       expect(movie).toMatchObject({ imdbId: 'tt0133093', imdbRating: 8.7 });
 
@@ -460,7 +460,7 @@ describe('backup', () => {
       });
 
       const backup = await exportBackup(source, '1.0.0');
-      expect(backup.version).toBe(5);
+      expect(backup.version).toBe(6);
 
       const movie = backup.items.find((item) => item.mediaType === 'movie');
       expect(movie?.watchHistory?.map((entry) => entry.watchedAt)).toEqual([

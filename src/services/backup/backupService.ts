@@ -92,6 +92,7 @@ export async function exportBackup(
         stillPath: episode.still_path,
         userRating: episode.user_rating,
         notes: episode.notes,
+        imdbRating: episode.imdb_rating,
         watched: episode.watched === 1,
         watchedAt: episode.watched_at,
         watchHistory: watchByEpisode.get(episode.id) ?? [],
@@ -194,6 +195,7 @@ function toGeneratedSeason(season: BackupSeason): GeneratedSeason {
       stillPath: episode.stillPath,
       userRating: episode.userRating,
       notes: episode.notes,
+      imdbRating: episode.imdbRating,
       watched: episode.watched,
       watchedAt: episode.watchedAt,
     })),
@@ -442,8 +444,9 @@ async function mergeBackupItem(
         watched_at: string | null;
         user_rating: number | null;
         notes: string | null;
+        imdb_rating: number | null;
       }>(
-        `SELECT id, watched, watched_at, user_rating, notes
+        `SELECT id, watched, watched_at, user_rating, notes, imdb_rating
            FROM episodes
           WHERE season_id = ? AND episode_number = ?`,
         [seasonId, episode.episodeNumber]
@@ -460,6 +463,7 @@ async function mergeBackupItem(
           stillPath: episode.stillPath,
           userRating: episode.userRating,
           notes: episode.notes,
+          imdbRating: episode.imdbRating,
           watched: episode.watched,
           watchedAt: episode.watchedAt,
         });
@@ -484,6 +488,10 @@ async function mergeBackupItem(
       if (episode.notes !== null && existingEpisode.notes === null) {
         assignments.push('notes = ?');
         params.push(episode.notes);
+      }
+      if (episode.imdbRating !== null && existingEpisode.imdb_rating === null) {
+        assignments.push('imdb_rating = ?');
+        params.push(episode.imdbRating);
       }
 
       if (assignments.length > 0) {

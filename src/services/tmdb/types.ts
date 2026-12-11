@@ -1,3 +1,5 @@
+import type { WatchProviders } from '@/types/models';
+
 export type TmdbMediaType = 'movie' | 'series';
 export type TmdbSearchFilter = 'all' | TmdbMediaType;
 
@@ -26,6 +28,8 @@ export interface TmdbMediaDetails {
   totalSeasons: number | null;
   /** Identificador IMDb devolvido pelo TMDB em `external_ids`. */
   imdbId: string | null;
+  /** Onde assistir/alugar/comprar no Brasil, quando o TMDB informa. */
+  watchProviders: WatchProviders | null;
 }
 
 export interface TmdbSeasonEpisode {
@@ -73,6 +77,24 @@ export interface TmdbSeriesBundle {
 
 // --- Formatos brutos da API (apenas os campos usados) ---
 
+export interface RawWatchProviderEntry {
+  provider_id: number;
+  provider_name: string;
+  logo_path?: string | null;
+  display_priority?: number;
+}
+
+export interface RawWatchProviderRegion {
+  link?: string;
+  flatrate?: RawWatchProviderEntry[];
+  rent?: RawWatchProviderEntry[];
+  buy?: RawWatchProviderEntry[];
+}
+
+export interface RawWatchProvidersResponse {
+  results?: Record<string, RawWatchProviderRegion>;
+}
+
 export interface RawMovieSearchResponse {
   page: number;
   results: {
@@ -101,6 +123,24 @@ export interface RawTvSearchResponse {
   total_results: number;
 }
 
+/** Resposta de `/movie/{id}/recommendations` e `/tv/{id}/recommendations`. */
+export interface RawRecommendationsResponse {
+  page: number;
+  results: {
+    id: number;
+    title?: string;
+    name?: string;
+    original_title?: string;
+    original_name?: string;
+    overview?: string;
+    poster_path?: string | null;
+    release_date?: string;
+    first_air_date?: string;
+    popularity?: number;
+  }[];
+  total_results: number;
+}
+
 export interface RawMovieDetails {
   id: number;
   title?: string;
@@ -112,6 +152,7 @@ export interface RawMovieDetails {
   runtime?: number | null;
   status?: string;
   external_ids?: { imdb_id?: string | null } | null;
+  'watch/providers'?: RawWatchProvidersResponse | null;
 }
 
 export interface RawTvDetails {
@@ -127,6 +168,7 @@ export interface RawTvDetails {
   status?: string;
   number_of_seasons?: number;
   external_ids?: { imdb_id?: string | null } | null;
+  'watch/providers'?: RawWatchProvidersResponse | null;
   seasons?: {
     id: number;
     season_number: number;

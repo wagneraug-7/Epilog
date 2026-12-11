@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { EpisodeStill } from '@/components/ui/EpisodeStill';
 import { WatchHistorySection } from '@/components/media/WatchHistorySection';
+import { ShareReviewSheet } from '@/components/share/ShareReviewSheet';
+import { ImdbRatingBadge } from './ImdbRatingBadge';
 
 export interface EpisodeDetailPatch {
   name?: string | null;
@@ -36,6 +38,10 @@ export interface EpisodeDetailSheetProps {
   episode: Episode;
   mediaItemId: number;
   seasonNumber: number;
+  /** Nome da série, usado no card compartilhado do episódio. */
+  seriesTitle: string;
+  /** Pôster da série, exibido no card compartilhado do episódio. */
+  seriesPosterPath: string | null;
   isManual: boolean;
   onClose: () => void;
   onToggleWatched: (watchedAt?: string) => Promise<void>;
@@ -57,6 +63,8 @@ export function EpisodeDetailSheet({
   episode,
   mediaItemId,
   seasonNumber,
+  seriesTitle,
+  seriesPosterPath,
   isManual,
   onClose,
   onToggleWatched,
@@ -64,6 +72,7 @@ export function EpisodeDetailSheet({
   onRequestDelete,
 }: EpisodeDetailSheetProps) {
   const theme = useTheme();
+  const [shareOpen, setShareOpen] = useState(false);
   const [rating, setRating] = useState(
     episode.userRating !== null ? formatUserRating(episode.userRating) : ''
   );
@@ -83,6 +92,10 @@ export function EpisodeDetailSheet({
   const dateLabel = episode.airDate
     ? `${aired ? 'Exibida em' : 'Estreia em'} ${formatDate(episode.airDate)}`
     : 'Data de exibição desconhecida';
+  const canShare = episode.userRating !== null || Boolean(episode.notes?.trim());
+  const episodeCode = `T${String(seasonNumber).padStart(2, '0')}E${String(
+    episode.episodeNumber
+  ).padStart(2, '0')}`;
 
   const toggleWatched = async () => {
     let watchedAt: string | undefined;
@@ -165,33 +178,45 @@ export function EpisodeDetailSheet({
   };
 
   return (
-    <ModalSheet
-      visible
-      title={`T${seasonNumber} · E${episode.episodeNumber}`}
-      onClose={onClose}
-      footer={
-        <View style={styles.footer}>
-          <Button
-            label="Salvar alterações"
-            icon="save-outline"
-            onPress={save}
-            loading={saving}
-            disabled={toggling}
-            fullWidth
-          />
-          {isManual && onRequestDelete ? (
+    <>
+      <ModalSheet
+        visible
+        title={`T${seasonNumber} · E${episode.episodeNumber}`}
+        onClose={onClose}
+        footer={
+          <View style={styles.footer}>
             <Button
-              label="Excluir episódio"
-              icon="trash-outline"
-              variant="danger"
-              size="sm"
-              onPress={onRequestDelete}
+              label="Salvar alterações"
+              icon="save-outline"
+              onPress={save}
+              loading={saving}
+              disabled={toggling}
               fullWidth
             />
-          ) : null}
-        </View>
-      }
-    >
+            {canShare ? (
+              <Button
+                label="Compartilhar imagem"
+                icon="share-social-outline"
+                variant="secondary"
+                size="sm"
+                onPress={() => setShareOpen(true)}
+                disabled={saving || toggling}
+                fullWidth
+              />
+            ) : null}
+            {isManual && onRequestDelete ? (
+              <Button
+                label="Excluir episódio"
+                icon="trash-outline"
+                variant="danger"
+                size="sm"
+                onPress={onRequestDelete}
+                fullWidth
+              />
+            ) : null}
+          </View>
+        }
+      >
       <EpisodeStill stillPath={episode.stillPath} size="w780" radius={14} />
 
       <View style={styles.identity}>
@@ -213,6 +238,7 @@ export function EpisodeDetailSheet({
               </AppText>
             </>
           ) : null}
+          <ImdbRatingBadge rating={episode.imdbRating} />
         </View>
         {episode.watched && episode.watchedAt ? (
           <AppText variant="caption" color={theme.colors.success}>
@@ -327,7 +353,23 @@ export function EpisodeDetailSheet({
           </AppText>
         </View>
       ) : null}
-    </ModalSheet>
+      </ModalSheet>
+
+      {shareOpen ? (
+        <ShareReviewSheet
+          data={{
+            kind: 'episode',
+            title: episode.name?.trim() || `Episódio ${episode.episodeNumber}`,
+            subtitle: seriesTitle,
+            episodeCode,
+            posterPath: seriesPosterPath,
+            rating: episode.userRating,
+            notes: episode.notes,
+          }}
+          onClose={() => setShareOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

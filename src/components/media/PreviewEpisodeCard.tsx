@@ -7,12 +7,15 @@ import { formatRuntime, formatShortDate, isEpisodeAired } from '@/utils/date';
 import { AppText } from '@/components/ui/AppText';
 import { Badge } from '@/components/ui/StatusBadge';
 import { EpisodeStill } from '@/components/ui/EpisodeStill';
+import { ImdbRatingBadge } from './ImdbRatingBadge';
 
 /** Limite de caracteres para exibir o botão "Ler mais" na sinopse. */
 const OVERVIEW_LIMIT = 170;
 
 export interface PreviewEpisodeCardProps {
   episode: TmdbSeasonEpisode;
+  /** Nota IMDb do episódio, quando disponível. */
+  imdbRating?: number | null;
 }
 
 /**
@@ -22,7 +25,7 @@ export interface PreviewEpisodeCardProps {
  * still 16:9, título, data, duração e sinopse expansível, sem checkboxes de
  * progresso.
  */
-export function PreviewEpisodeCard({ episode }: PreviewEpisodeCardProps) {
+export function PreviewEpisodeCard({ episode, imdbRating }: PreviewEpisodeCardProps) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);
 
@@ -61,6 +64,7 @@ export function PreviewEpisodeCard({ episode }: PreviewEpisodeCardProps) {
           <AppText variant="bodyStrong" numberOfLines={2} style={styles.title}>
             {title}
           </AppText>
+          <ImdbRatingBadge rating={imdbRating} />
         </View>
 
         {meta ? (

@@ -25,7 +25,7 @@ import type { TmdbSearchFilter, TmdbSearchItem } from '@/services/tmdb/types';
 import { useTheme } from '@/theme/ThemeProvider';
 import { requestSearchReset, subscribeSearchReset } from '@/state/searchSession';
 import { Screen } from '@/components/layout/Screen';
-import { ScreenHeader } from '@/components/layout/ScreenHeader';
+import { TabScreenHeader } from '@/components/layout/TabScreenHeader';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { AppText } from '@/components/ui/AppText';
 import { Badge } from '@/components/ui/StatusBadge';
@@ -396,7 +396,7 @@ export default function SearchScreen() {
   const hasLocalResults = localResults.length > 0;
 
   return (
-    <Screen scroll={false} padded={false}>
+    <Screen scroll={false} padded={false} topPadding={0}>
       <FlatList
         data={rows}
         keyExtractor={(row) => row.key}
@@ -407,7 +407,7 @@ export default function SearchScreen() {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
           <View style={styles.header}>
-            <ScreenHeader
+            <TabScreenHeader
               eyebrow="Descubra"
               title="Pesquisar"
               subtitle="Busque na sua biblioteca e no TMDB"

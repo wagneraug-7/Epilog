@@ -26,7 +26,7 @@ import type { LibrarySortOption } from '@/features/library/domain/sorting';
 import { useAsyncData, useRefreshControl } from '@/hooks/useAsyncData';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Screen } from '@/components/layout/Screen';
-import { ScreenHeader } from '@/components/layout/ScreenHeader';
+import { TabScreenHeader } from '@/components/layout/TabScreenHeader';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { Chip } from '@/components/ui/Chip';
@@ -255,7 +255,7 @@ export default function LibraryScreen() {
   };
 
   return (
-    <Screen scroll={false} padded={false}>
+    <Screen scroll={false} padded={false} topPadding={0}>
       <FlatList
         data={rows}
         keyExtractor={(row) =>
@@ -267,7 +267,7 @@ export default function LibraryScreen() {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
           <View style={styles.header}>
-            <ScreenHeader
+            <TabScreenHeader
               eyebrow="Sua coleção"
               title="Biblioteca"
               subtitle={
@@ -286,6 +286,14 @@ export default function LibraryScreen() {
                     size="sm"
                     onPress={() => router.push('/leaderboard')}
                     accessibilityHint="Abre o ranking pessoal de séries e filmes"
+                  />
+                  <Button
+                    label="Resenhas"
+                    icon="document-text-outline"
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => router.push('/reviews')}
+                    accessibilityHint="Abre suas resenhas de séries e filmes"
                   />
                   <IconButton
                     icon="add"

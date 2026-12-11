@@ -7,6 +7,8 @@ import type {
   Season,
   SeasonWithProgress,
   WatchHistoryEntry,
+  WatchProvider,
+  WatchProviders,
 } from '@/types/models';
 
 export interface MediaRow {
@@ -35,6 +37,7 @@ export interface MediaRow {
   notes: string | null;
   imdb_id: string | null;
   imdb_rating: number | null;
+  watch_providers_json: string | null;
 }
 
 export interface MediaProgressRow extends MediaRow {
@@ -76,6 +79,7 @@ export interface EpisodeRow {
   watched_at: string | null;
   user_rating: number | null;
   notes: string | null;
+  imdb_rating: number | null;
 }
 
 export interface WatchHistoryRow {
@@ -84,6 +88,57 @@ export interface WatchHistoryRow {
   episode_id: number | null;
   watched_at: string;
   created_at: string;
+}
+
+export interface ExternalRecommendationCacheRow {
+  id: number;
+  media_type: 'movie' | 'tv';
+  source_title: string;
+  payload_json: string;
+  updated_at: string;
+}
+
+function parseProviderList(value: unknown): WatchProvider[] {
+  if (!Array.isArray(value)) return [];
+  const providers: WatchProvider[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const record = entry as Record<string, unknown>;
+    if (
+      typeof record.providerId !== 'number' ||
+      typeof record.providerName !== 'string'
+    ) {
+      continue;
+    }
+    providers.push({
+      providerId: record.providerId,
+      providerName: record.providerName,
+      logoPath: typeof record.logoPath === 'string' ? record.logoPath : null,
+    });
+  }
+  return providers;
+}
+
+/** Lê o cache JSON de provedores, tolerando dados antigos ou corrompidos. */
+export function parseWatchProviders(
+  raw: string | null | undefined
+): WatchProviders | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const record = parsed as Record<string, unknown>;
+    if (record.region !== 'BR') return null;
+    return {
+      region: 'BR',
+      link: typeof record.link === 'string' ? record.link : null,
+      flatrate: parseProviderList(record.flatrate),
+      rent: parseProviderList(record.rent),
+      buy: parseProviderList(record.buy),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function parseGenres(raw: string | null | undefined): string[] {
@@ -141,6 +196,7 @@ export function mapMediaRow(row: MediaRow): MediaItem {
     notes: row.notes,
     imdbId: row.imdb_id,
     imdbRating: row.imdb_rating,
+    watchProviders: parseWatchProviders(row.watch_providers_json),
   };
 }
 
@@ -192,6 +248,7 @@ export function mapEpisodeRow(row: EpisodeRow): Episode {
     watchedAt: row.watched_at,
     userRating: row.user_rating,
     notes: row.notes,
+    imdbRating: row.imdb_rating,
   };
 }
 

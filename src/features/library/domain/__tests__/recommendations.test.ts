@@ -37,6 +37,7 @@ function makeItem(
     notes: null,
     imdbId: null,
     imdbRating: null,
+    watchProviders: null,
     ...overrides,
   };
 }

@@ -17,6 +17,8 @@ export interface PreviewSeasonSectionProps {
   error: string | null;
   /** `null` enquanto os episódios ainda não foram carregados. */
   episodes: TmdbSeasonEpisode[] | null;
+  /** Notas IMDb da temporada, indexadas pelo número do episódio. */
+  imdbRatings?: Record<number, number>;
   onToggle: () => void;
   onRetry: () => void;
 }
@@ -34,6 +36,7 @@ export function PreviewSeasonSection({
   loading,
   error,
   episodes,
+  imdbRatings,
   onToggle,
   onRetry,
 }: PreviewSeasonSectionProps) {
@@ -120,6 +123,7 @@ export function PreviewSeasonSection({
               <PreviewEpisodeCard
                 key={`${episode.episodeNumber}-${episode.tmdbId ?? 'sem-id'}`}
                 episode={episode}
+                imdbRating={imdbRatings?.[episode.episodeNumber]}
               />
             ))
           ) : (

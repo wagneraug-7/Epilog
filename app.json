@@ -2,7 +2,16 @@
   "expo": {
     "name": "Epilog",
     "slug": "epilog",
-    "version": "1.1.0",
+    "version": "1.3.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/28a5b855-7946-4d9f-84c9-86e0a8ff0881",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "epilog",
@@ -54,7 +63,16 @@
     },
     "extra": {
       "appName": "Epilog",
-      "privacyNote": "Todos os dados ficam armazenados apenas neste dispositivo."
+      "privacyNote": "Todos os dados ficam armazenados apenas neste dispositivo.",
+      "versionCheckUrl": "",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "28a5b855-7946-4d9f-84c9-86e0a8ff0881"
+      }
     }
   }
 }

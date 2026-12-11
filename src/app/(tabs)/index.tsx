@@ -9,13 +9,14 @@ import { useAsyncData, useRefreshControl } from '@/hooks/useAsyncData';
 import { useLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Screen } from '@/components/layout/Screen';
-import { ScreenHeader } from '@/components/layout/ScreenHeader';
+import { TabScreenHeader } from '@/components/layout/TabScreenHeader';
 import { IconButton } from '@/components/ui/IconButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { AppText } from '@/components/ui/AppText';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { RowSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { HeroRecommendationCard } from '@/components/media/HeroRecommendationCard';
+import { ExternalRecommendationSection } from '@/components/media/ExternalRecommendationSection';
 import { MediaShelfSection } from '@/components/media/MediaShelfSection';
 import { NextEpisodeCard } from '@/components/media/NextEpisodeCard';
 import { RecentWatchCard } from '@/components/media/RecentWatchCard';
@@ -23,8 +24,10 @@ import {
   buildSmartShelves,
   pickHeroRecommendation,
 } from '@/features/library/domain/recommendations';
+import { useExternalRecommendations } from '@/features/home/useExternalRecommendations';
 import { POSTER_WIDTH } from '@/theme/tokens';
 import type { MediaItemWithProgress, RecentWatchEvent } from '@/types/models';
+import type { TmdbSearchItem } from '@/services/tmdb/types';
 
 export default function HomeScreen() {
   const db = useDatabaseExecutor();
@@ -46,6 +49,7 @@ export default function HomeScreen() {
   const items = useMemo(() => data?.items ?? [], [data]);
   const recommendation = useMemo(() => pickHeroRecommendation(items), [items]);
   const shelves = useMemo(() => buildSmartShelves(items), [items]);
+  const externalRecommendations = useExternalRecommendations(items);
   const recentlyAdded = useMemo(
     () => [...items].sort((a, b) => b.dateAdded.localeCompare(a.dateAdded)).slice(0, 10),
     [items]
@@ -81,11 +85,18 @@ export default function HomeScreen() {
     router.push({ pathname: '/series/[id]', params: { id: String(event.mediaItemId) } });
   };
 
+  const openExternalRecommendation = (item: TmdbSearchItem) => {
+    router.push({
+      pathname: '/preview',
+      params: { tmdbId: String(item.tmdbId), mediaType: item.mediaType },
+    });
+  };
+
   const refreshControl = useRefreshControl(refreshing, refresh);
 
   return (
-    <Screen refreshControl={refreshControl}>
-      <ScreenHeader
+    <Screen refreshControl={refreshControl} topPadding={0}>
+      <TabScreenHeader
         eyebrow="Sua coleção"
         title="Início"
         subtitle="Sugestões, retomadas e sua linha do tempo."
@@ -204,6 +215,24 @@ export default function HomeScreen() {
         items={recentlyAdded}
         onPressItem={openItem}
       />
+
+      {externalRecommendations.series ? (
+        <ExternalRecommendationSection
+          title="Séries baseadas no que você mais gostou"
+          subtitle={`Baseado em ${externalRecommendations.series.sourceTitle}`}
+          items={externalRecommendations.series.items}
+          onPressItem={openExternalRecommendation}
+        />
+      ) : null}
+
+      {externalRecommendations.movie ? (
+        <ExternalRecommendationSection
+          title="Filmes baseados no que você mais gostou"
+          subtitle={`Baseado em ${externalRecommendations.movie.sourceTitle}`}
+          items={externalRecommendations.movie.items}
+          onPressItem={openExternalRecommendation}
+        />
+      ) : null}
 
       {data && data.recentWatchHistory.length > 0 ? (
         <View style={styles.section}>

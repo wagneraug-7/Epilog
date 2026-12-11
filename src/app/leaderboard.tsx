@@ -6,6 +6,10 @@ import { router } from 'expo-router';
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import { listMediaWithProgress } from '@/database/repositories/mediaRepository';
 import { getMovieWatchCounts } from '@/database/repositories/watchHistoryRepository';
+import {
+  listEpisodeRanking,
+  type EpisodeRankingEntry,
+} from '@/database/repositories/rankingRepository';
 import { useAsyncData, useRefreshControl } from '@/hooks/useAsyncData';
 import { useTheme } from '@/theme/ThemeProvider';
 import { DetailScreen } from '@/components/layout/DetailScreen';
@@ -15,21 +19,67 @@ import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { Poster } from '@/components/ui/Poster';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { ShareRankingSheet } from '@/components/share/ShareRankingSheet';
+import type { ShareRankingEntry } from '@/components/share/types';
 import { statusLabel } from '@/features/library/domain/status';
 import { buildLeaderboard } from '@/features/library/domain/leaderboard';
 import type { LeaderboardEntry } from '@/features/library/domain/leaderboard';
-import { formatUserRating } from '@/utils/format';
-import type { MediaItemWithProgress, MediaType } from '@/types/models';
+import { formatUserRating, mediaTypeLabel } from '@/utils/format';
+import type { MediaItemWithProgress } from '@/types/models';
 
-const TYPE_OPTIONS: { label: string; value: MediaType }[] = [
+type RankingTab = 'series' | 'movie' | 'episodes';
+
+const TYPE_OPTIONS: { label: string; value: RankingTab }[] = [
   { label: 'Séries', value: 'series' },
   { label: 'Filmes', value: 'movie' },
+  { label: 'Episódios', value: 'episodes' },
 ];
 
 const EMPTY_ITEMS: MediaItemWithProgress[] = [];
+const EMPTY_EPISODES: EpisodeRankingEntry[] = [];
 
-function pluralizeTitles(count: number): string {
-  return `${count} ${count === 1 ? 'título avaliado' : 'títulos avaliados'}`;
+type RankingRow =
+  | { kind: 'media'; entry: LeaderboardEntry }
+  | { kind: 'episode'; entry: EpisodeRankingEntry };
+
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function tabCountLabel(tab: RankingTab, count: number): string {
+  switch (tab) {
+    case 'series':
+      return pluralize(count, 'série avaliada', 'séries avaliadas');
+    case 'movie':
+      return pluralize(count, 'filme avaliado', 'filmes avaliados');
+    case 'episodes':
+    default:
+      return pluralize(count, 'episódio avaliado', 'episódios avaliados');
+  }
+}
+
+function tabCategoryLabel(tab: RankingTab): string {
+  switch (tab) {
+    case 'series':
+      return 'Séries';
+    case 'movie':
+      return 'Filmes';
+    case 'episodes':
+    default:
+      return 'Episódios';
+  }
+}
+
+function tabPlural(tab: RankingTab): string {
+  switch (tab) {
+    case 'series':
+      return 'séries';
+    case 'movie':
+      return 'filmes';
+    case 'episodes':
+    default:
+      return 'episódios';
+  }
 }
 
 function openItem(item: MediaItemWithProgress) {
@@ -40,7 +90,26 @@ function openItem(item: MediaItemWithProgress) {
   );
 }
 
-function RankRow({ entry, watchCount }: { entry: LeaderboardEntry; watchCount: number }) {
+function openEpisode(entry: EpisodeRankingEntry) {
+  router.push({
+    pathname: '/series/[id]/season/[seasonId]',
+    params: {
+      id: String(entry.mediaItemId),
+      seasonId: String(entry.seasonId),
+      episodeId: String(entry.episodeId),
+    },
+  });
+}
+
+function RankRow({
+  entry,
+  watchCount,
+  showStatus,
+}: {
+  entry: LeaderboardEntry;
+  watchCount: number;
+  showStatus: boolean;
+}) {
   const theme = useTheme();
   const isTopThree = entry.rank <= 3;
   const rankColor = isTopThree ? theme.colors.accent : theme.colors.textMuted;
@@ -87,19 +156,27 @@ function RankRow({ entry, watchCount }: { entry: LeaderboardEntry; watchCount: n
           {entry.item.title}
         </AppText>
         <View style={styles.rankMeta}>
-          <View
-            style={[styles.statusDot, { backgroundColor: theme.statusColor(entry.item.status) }]}
-          />
-          <AppText
-            variant="caption"
-            color={theme.statusColor(entry.item.status)}
-            numberOfLines={1}
-          >
-            {statusLabel(entry.item.status)}
-          </AppText>
+          {showStatus ? (
+            <>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: theme.statusColor(entry.item.status) },
+                ]}
+              />
+              <AppText
+                variant="caption"
+                color={theme.statusColor(entry.item.status)}
+                numberOfLines={1}
+              >
+                {statusLabel(entry.item.status)}
+              </AppText>
+            </>
+          ) : null}
           {entry.item.releaseYear ? (
             <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={1}>
-              · {entry.item.releaseYear}
+              {showStatus ? '· ' : ''}
+              {entry.item.releaseYear}
             </AppText>
           ) : null}
         </View>
@@ -125,71 +202,232 @@ function RankRow({ entry, watchCount }: { entry: LeaderboardEntry; watchCount: n
   );
 }
 
+function EpisodeRankRow({ entry }: { entry: EpisodeRankingEntry }) {
+  const theme = useTheme();
+  const isTopThree = entry.rank <= 3;
+  const rankColor = isTopThree ? theme.colors.accent : theme.colors.textMuted;
+  const code = `T${String(entry.seasonNumber).padStart(2, '0')}E${String(
+    entry.episodeNumber
+  ).padStart(2, '0')}`;
+  const episodeTitle = entry.episodeName?.trim() || 'Sem título';
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.rank}º lugar: ${code}, ${episodeTitle}, série ${
+        entry.seriesTitle
+      }, nota ${formatUserRating(entry.rating)} de 10. Toque para abrir o episódio.`}
+      onPress={() => openEpisode(entry)}
+      style={({ pressed }) => [
+        styles.rankRow,
+        {
+          backgroundColor: theme.colors.surface,
+          opacity: pressed ? 0.82 : 1,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.rankBadge,
+          isTopThree && { backgroundColor: theme.colors.accentSoft },
+        ]}
+      >
+        <AppText variant="label" color={rankColor}>
+          #{entry.rank}
+        </AppText>
+      </View>
+
+      <Poster
+        posterPath={entry.posterPath}
+        title={entry.seriesTitle}
+        width={46}
+        height={69}
+        radius={8}
+      />
+
+      <View style={styles.rankContent}>
+        <AppText variant="bodyStrong" numberOfLines={2}>
+          {code} · {episodeTitle}
+        </AppText>
+        <AppText variant="caption" color={theme.colors.textMuted} numberOfLines={1}>
+          {entry.seriesTitle}
+        </AppText>
+      </View>
+
+      <View style={styles.rankRating}>
+        <Ionicons name="star" size={12} color={theme.colors.star} />
+        <AppText variant="bodyStrong" color={theme.colors.star} numberOfLines={1}>
+          {formatUserRating(entry.rating)} / 10
+        </AppText>
+      </View>
+    </Pressable>
+  );
+}
+
 export default function LeaderboardScreen() {
   const db = useDatabaseExecutor();
   const theme = useTheme();
-  const [mediaType, setMediaType] = useState<MediaType>('series');
+  const [tab, setTab] = useState<RankingTab>('series');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareHint, setShareHint] = useState<string | null>(null);
 
   const { data, loading, refreshing, error, refresh } = useAsyncData(
     async () => {
-      const [items, movieWatchCounts] = await Promise.all([
+      const [items, movieWatchCounts, episodeRanking] = await Promise.all([
         listMediaWithProgress(db),
         getMovieWatchCounts(db),
+        listEpisodeRanking(db),
       ]);
-      return { items, movieWatchCounts };
+      return { items, movieWatchCounts, episodeRanking };
     },
     [db]
   );
 
   const items = data?.items ?? EMPTY_ITEMS;
   const movieWatchCounts = data?.movieWatchCounts;
+  const episodeRanking = data?.episodeRanking ?? EMPTY_EPISODES;
+
   const entries = useMemo(
-    () => buildLeaderboard(items, mediaType),
-    [items, mediaType]
+    () => (tab === 'episodes' ? [] : buildLeaderboard(items, tab)),
+    [items, tab]
   );
+
+  const rows = useMemo<RankingRow[]>(() => {
+    if (tab === 'episodes') {
+      return episodeRanking.map((entry) => ({ kind: 'episode', entry }));
+    }
+    return entries.map((entry) => ({ kind: 'media', entry }));
+  }, [entries, episodeRanking, tab]);
+
+  const shareEntries = useMemo<ShareRankingEntry[]>(() => {
+    if (tab === 'episodes') {
+      return episodeRanking.map((entry) => {
+        const code = `T${String(entry.seasonNumber).padStart(2, '0')}E${String(
+          entry.episodeNumber
+        ).padStart(2, '0')}`;
+        return {
+          rank: entry.rank,
+          title: `${code} · ${entry.episodeName?.trim() || 'Sem título'}`,
+          subtitle: entry.seriesTitle,
+          rating: entry.rating,
+          posterPath: entry.posterPath,
+        };
+      });
+    }
+    return entries.map((entry) => ({
+      rank: entry.rank,
+      title: entry.item.title,
+      subtitle: [mediaTypeLabel(entry.item.mediaType), entry.item.releaseYear]
+        .filter((value) => value !== null && value !== undefined && value !== '')
+        .join(' · '),
+      rating: entry.rating,
+      posterPath: entry.item.posterPath,
+    }));
+  }, [entries, episodeRanking, tab]);
+
+  const openShare = () => {
+    if (shareEntries.length < 3) {
+      setShareHint(
+        `Avalie pelo menos 3 ${tabPlural(tab)} para compartilhar seu ranking.`
+      );
+      return;
+    }
+    setShareHint(null);
+    setShareOpen(true);
+  };
+
+  const changeTab = (value: RankingTab) => {
+    setTab(value);
+    setShareHint(null);
+  };
+
   const refreshControl = useRefreshControl(refreshing, refresh);
   const isInitialLoading = loading && data === null;
 
-  const emptyTitle =
-    mediaType === 'series' ? 'Nenhuma série avaliada' : 'Nenhum filme avaliado';
-  const emptyMessage =
-    mediaType === 'series'
-      ? 'Dê uma nota de 0,1 a 10,0 às suas séries para montar um ranking pessoal.'
-      : 'Dê uma nota de 0,1 a 10,0 aos seus filmes para montar um ranking pessoal.';
+  const emptyContent =
+    tab === 'series'
+      ? {
+          title: 'Nenhuma série avaliada',
+          message:
+            'Dê uma nota de 0,1 a 10,0 às suas séries para montar um ranking pessoal.',
+        }
+      : tab === 'movie'
+        ? {
+            title: 'Nenhum filme avaliado',
+            message:
+              'Dê uma nota de 0,1 a 10,0 aos seus filmes para montar um ranking pessoal.',
+          }
+        : {
+            title: 'Nenhum episódio avaliado',
+            message:
+              'Dê uma nota de 0,1 a 10,0 aos episódios de uma série para montar este ranking.',
+          };
 
   return (
-    <DetailScreen onBack={() => router.back()} title="Ranking">
+    <DetailScreen
+      onBack={() => router.back()}
+      title="Ranking"
+      headerRight={
+        <Button
+          label="Compartilhar"
+          icon="share-social-outline"
+          variant="ghost"
+          size="sm"
+          onPress={openShare}
+          disabled={isInitialLoading}
+        />
+      }
+    >
       <FlatList
-        data={entries}
-        keyExtractor={(entry) => `${entry.item.mediaType}-${entry.item.id}`}
-        renderItem={({ item }) => (
-          <RankRow
-            entry={item}
-            watchCount={
-              item.item.mediaType === 'movie'
-                ? movieWatchCounts?.get(item.item.id) ?? 0
-                : 0
-            }
-          />
-        )}
+        data={rows}
+        keyExtractor={(row) =>
+          row.kind === 'media'
+            ? `${row.entry.item.mediaType}-${row.entry.item.id}`
+            : `episode-${row.entry.episodeId}`
+        }
+        renderItem={({ item }) =>
+          item.kind === 'episode' ? (
+            <EpisodeRankRow entry={item.entry} />
+          ) : (
+            <RankRow
+              entry={item.entry}
+              watchCount={
+                item.entry.item.mediaType === 'movie'
+                  ? movieWatchCounts?.get(item.entry.item.id) ?? 0
+                  : 0
+              }
+              showStatus={item.entry.item.mediaType === 'series'}
+            />
+          )
+        }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.intro}>
               <AppText variant="caption" color={theme.colors.textMuted}>
-                Séries e filmes têm rankings separados. A ordem usa a nota geral e, nas
-                séries, a média dos episódios como desempate.
+                Séries, filmes e episódios têm rankings separados. Nos episódios, o desempate
+                usa a nota da série e a primeira data em que você assistiu.
               </AppText>
               <SegmentedControl
                 options={TYPE_OPTIONS}
-                value={mediaType}
-                onChange={setMediaType}
-                accessibilityLabel="Alternar entre ranking de séries e de filmes"
+                value={tab}
+                onChange={changeTab}
+                accessibilityLabel="Alternar entre ranking de séries, filmes e episódios"
               />
               {data ? (
                 <AppText variant="caption" color={theme.colors.textMuted}>
-                  {pluralizeTitles(entries.length)}
+                  {tabCountLabel(tab, rows.length)}
                 </AppText>
+              ) : null}
+              {shareHint ? (
+                <View
+                  accessibilityRole="alert"
+                  style={[styles.hintBox, { backgroundColor: theme.colors.warningSoft }]}
+                >
+                  <AppText variant="caption" color={theme.colors.warning}>
+                    {shareHint}
+                  </AppText>
+                </View>
               ) : null}
             </View>
 
@@ -208,8 +446,8 @@ export default function LeaderboardScreen() {
           !isInitialLoading && !error ? (
             <EmptyState
               icon="trophy-outline"
-              title={emptyTitle}
-              message={emptyMessage}
+              title={emptyContent.title}
+              message={emptyContent.message}
               actionLabel="Ir para a Biblioteca"
               actionIcon="albums-outline"
               onActionPress={() => router.push('/library')}
@@ -217,7 +455,7 @@ export default function LeaderboardScreen() {
           ) : undefined
         }
         ListFooterComponent={
-          entries.length > 0 ? (
+          rows.length > 0 ? (
             <View style={styles.footer}>
               <Button
                 label="Voltar à Biblioteca"
@@ -233,6 +471,14 @@ export default function LeaderboardScreen() {
         refreshControl={refreshControl}
         showsVerticalScrollIndicator={false}
       />
+
+      {shareOpen ? (
+        <ShareRankingSheet
+          categoryLabel={tabCategoryLabel(tab)}
+          entries={shareEntries}
+          onClose={() => setShareOpen(false)}
+        />
+      ) : null}
     </DetailScreen>
   );
 }
@@ -248,6 +494,10 @@ const styles = StyleSheet.create({
   },
   intro: {
     gap: 12,
+  },
+  hintBox: {
+    borderRadius: 12,
+    padding: 12,
   },
   skeletons: {
     gap: 10,

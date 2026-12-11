@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -6,12 +6,18 @@ import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import {
   deleteMediaItem,
   getMediaItemWithProgress,
+  refreshMovieMetadata,
   updateMediaReview,
   updateMediaStatus,
+  updateMediaWatchProviders,
 } from '@/database/repositories/mediaRepository';
 import { useAsyncData, toErrorMessage } from '@/hooks/useAsyncData';
 import { bumpLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
+import { describeTmdbError } from '@/services/tmdb/client';
+import { fetchImdbMetadata } from '@/services/imdb/cinemetaService';
+import { refreshMediaImdb } from '@/services/imdb/refresh';
 import { DetailScreen } from '@/components/layout/DetailScreen';
 import { Poster } from '@/components/ui/Poster';
 import { AppText } from '@/components/ui/AppText';
@@ -25,8 +31,11 @@ import { InfoRow } from '@/components/ui/InfoRow';
 import { WatchHistorySection } from '@/components/media/WatchHistorySection';
 import { MediaReviewCard } from '@/components/media/MediaReviewCard';
 import { ImdbRatingBadge } from '@/components/media/ImdbRatingBadge';
+import { WatchProvidersSection } from '@/components/media/WatchProvidersSection';
+import { MediaHeaderActions } from '@/components/media/SeriesHeroHeader';
 import { MediaRatingSheet } from '@/components/media/MediaRatingSheet';
 import type { MediaReviewValue } from '@/components/media/MediaRatingSheet';
+import { ShareReviewSheet } from '@/components/share/ShareReviewSheet';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { formatDate, formatRelativeDate, formatRuntime } from '@/utils/date';
 import { mediaTypeLabel } from '@/utils/format';
@@ -34,6 +43,7 @@ import type { LibraryStatus } from '@/types/models';
 
 export default function MovieDetailScreen() {
   const db = useDatabaseExecutor();
+  const client = useTmdbClient();
   const theme = useTheme();
   const params = useLocalSearchParams<{ id?: string }>();
   const movieId = Number(params.id ?? '');
@@ -51,10 +61,114 @@ export default function MovieDetailScreen() {
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [ratingOpen, setRatingOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionInfo, setActionInfo] = useState<string | null>(null);
+  const [refreshingMetadata, setRefreshingMetadata] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [providersLoading, setProvidersLoading] = useState(false);
+  const autoImdbRef = useRef<string | null>(null);
+
+  // Busca os provedores sob demanda para filmes antigos que ainda não têm cache.
+  useEffect(() => {
+    if (!movie || movie.mediaType !== 'movie') return;
+    if (movie.watchProviders !== null || !movie.tmdbId) return;
+
+    let cancelled = false;
+    void (async () => {
+      setProvidersLoading(true);
+      try {
+        const details = await client.getMovieDetails(movie.tmdbId!);
+        if (cancelled) return;
+        await updateMediaWatchProviders(
+          db,
+          movie.id,
+          details.watchProviders ?? {
+            region: 'BR',
+            link: null,
+            flatrate: [],
+            rent: [],
+            buy: [],
+          }
+        );
+        if (cancelled) return;
+        refresh();
+      } catch {
+        // Silencioso: provedores são informação opcional.
+      } finally {
+        if (!cancelled) setProvidersLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [client, db, movie, refresh]);
+
+  // Preenche o IMDb silenciosamente quando o filme ainda não tem nota.
+  // A chave evita repetir a tentativa quando o mesmo item é recarregado.
+  useEffect(() => {
+    if (!movie || movie.mediaType !== 'movie') return;
+    if (movie.imdbRating !== null) return;
+    if (!movie.tmdbId && !movie.imdbId) return;
+
+    const attemptKey = `${movie.id}:${movie.imdbRating ?? 'null'}`;
+    if (autoImdbRef.current === attemptKey) return;
+    autoImdbRef.current = attemptKey;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await refreshMediaImdb({ db, client, item: movie });
+        if (!cancelled && result.imdbRating !== null) {
+          bumpLibraryVersion();
+        }
+      } catch {
+        // Silencioso: nota do IMDb é informação opcional e pode falhar offline.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [client, db, movie]);
+
+  /**
+   * Atualiza o filme no TMDB (detalhes + `external_ids` + `watch/providers`)
+   * e completa a nota do IMDb pela cadeia Cinemeta → JSON-LD → imdbapi.dev.
+   */
+  const refreshFromTmdb = async () => {
+    if (!movie?.tmdbId) return;
+    setRefreshingMetadata(true);
+    setActionError(null);
+    setActionInfo(null);
+    try {
+      const details = await client.getMovieDetails(movie.tmdbId);
+      const imdb = await fetchImdbMetadata(details.imdbId, 'movie');
+      await refreshMovieMetadata(db, movie.id, {
+        title: details.title,
+        originalTitle: details.originalTitle,
+        overview: details.overview,
+        posterPath: details.posterPath,
+        releaseYear: details.releaseYear,
+        genres: details.genres,
+        runtime: details.runtime,
+        productionStatus: details.productionStatus,
+        imdbId: details.imdbId,
+        imdbRating: imdb.rating,
+        watchProviders: details.watchProviders,
+      });
+      bumpLibraryVersion();
+      refresh();
+      setActionInfo('Metadados atualizados.');
+    } catch (cause) {
+      setActionError(describeTmdbError(cause));
+    } finally {
+      setRefreshingMetadata(false);
+    }
+  };
 
   const changeStatus = async (status: LibraryStatus) => {
     if (!movie) return;
@@ -83,6 +197,10 @@ export default function MovieDetailScreen() {
     await changeStatus(movie.status === 'COMPLETED' ? 'PLANNED' : 'COMPLETED');
   };
 
+  const canShare = Boolean(
+    movie && (movie.userRating !== null || movie.notes?.trim())
+  );
+
   const deleteMovie = async () => {
     if (!movie) return;
     setDeleting(true);
@@ -103,11 +221,13 @@ export default function MovieDetailScreen() {
       onBack={() => router.back()}
       headerRight={
         movie ? (
-          <Button
-            label="Excluir"
-            variant="ghost"
-            size="sm"
-            onPress={() => setConfirmDelete(true)}
+          <MediaHeaderActions
+            canRefreshTmdb={movie.mediaType === 'movie' && Boolean(movie.tmdbId)}
+            refreshing={refreshingMetadata}
+            onRefreshTmdb={refreshFromTmdb}
+            onDelete={() => setConfirmDelete(true)}
+            refreshLabel="Atualizar metadados do filme"
+            deleteLabel="Remover filme da biblioteca"
           />
         ) : undefined
       }
@@ -206,7 +326,24 @@ export default function MovieDetailScreen() {
                 loading={busy}
                 fullWidth
               />
+              {canShare ? (
+                <Button
+                  label="Compartilhar avaliação"
+                  icon="share-social-outline"
+                  variant="secondary"
+                  onPress={() => setShareOpen(true)}
+                  fullWidth
+                />
+              ) : null}
             </View>
+
+            {actionInfo ? (
+              <View style={[styles.infoBox, { backgroundColor: theme.colors.accentSoft }]}>
+                <AppText variant="caption" color={theme.colors.accent}>
+                  {actionInfo}
+                </AppText>
+              </View>
+            ) : null}
 
             {actionError ? (
               <View
@@ -222,6 +359,11 @@ export default function MovieDetailScreen() {
             <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
 
             <WatchHistorySection mediaItemId={movie.id} />
+
+            <WatchProvidersSection
+              providers={movie.watchProviders}
+              loading={providersLoading}
+            />
 
             <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
 
@@ -284,6 +426,20 @@ export default function MovieDetailScreen() {
           initialNotes={movie.notes}
           onClose={() => setRatingOpen(false)}
           onSave={saveReview}
+        />
+      ) : null}
+
+      {movie && shareOpen ? (
+        <ShareReviewSheet
+          data={{
+            kind: 'movie',
+            title: movie.title,
+            subtitle: movie.releaseYear ? String(movie.releaseYear) : null,
+            posterPath: movie.posterPath,
+            rating: movie.userRating,
+            notes: movie.notes,
+          }}
+          onClose={() => setShareOpen(false)}
         />
       ) : null}
 
@@ -355,6 +511,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   errorBox: {
+    borderRadius: 12,
+    padding: 12,
+  },
+  infoBox: {
     borderRadius: 12,
     padding: 12,
   },

@@ -40,7 +40,31 @@ export interface MediaItem {
   imdbId: string | null;
   /** Nota IMDb (0.1–10.0) obtida pelo Cinemeta, quando disponível. */
   imdbRating: number | null;
+  /** Plataformas onde assistir/alugar/comprar no Brasil (cache local). */
+  watchProviders: WatchProviders | null;
 }
+
+/** Plataforma de streaming, aluguel ou compra de um título. */
+export interface WatchProvider {
+  providerId: number;
+  providerName: string;
+  logoPath: string | null;
+}
+
+/**
+ * Onde assistir/alugar/comprar, restrito à região `BR`.
+ *
+ * Listas vazias significam que o TMDB não cadastrou provedores daquela
+ * categoria no Brasil.
+ */
+export interface WatchProviders {
+  region: 'BR';
+  link: string | null;
+  flatrate: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+}
+
 
 export interface MediaItemWithProgress extends MediaItem {
   episodeCount: number;
@@ -85,6 +109,8 @@ export interface Episode {
   userRating: number | null;
   /** Anotações pessoais sobre o episódio. */
   notes: string | null;
+  /** Nota IMDb do episódio (0.1–10.0), quando disponível. */
+  imdbRating: number | null;
 }
 
 export interface EpisodeRef {
@@ -106,6 +132,8 @@ export interface GeneratedEpisode {
   watchedAt?: string | null;
   userRating?: number | null;
   notes?: string | null;
+  /** Nota IMDb do episódio, quando conhecida. */
+  imdbRating?: number | null;
 }
 
 export interface GeneratedSeason {
@@ -139,6 +167,8 @@ export interface CreateMediaInput {
   imdbId?: string | null;
   /** Nota IMDb enriquecida pelo Cinemeta. */
   imdbRating?: number | null;
+  /** Onde assistir/alugar/comprar no Brasil. */
+  watchProviders?: WatchProviders | null;
   seasons?: GeneratedSeason[];
 }
 
@@ -154,6 +184,7 @@ export interface UpdateMediaMetadataInput {
   totalSeasons?: number | null;
   imdbId?: string | null;
   imdbRating?: number | null;
+  watchProviders?: WatchProviders | null;
   seasons?: GeneratedSeason[];
 }
 

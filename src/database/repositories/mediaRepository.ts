@@ -13,6 +13,8 @@ import type {
   MediaItemWithProgress,
   MediaType,
   NextEpisodeInfo,
+  UpdateMediaMetadataInput,
+  WatchProviders,
 } from '@/types/models';
 
 const MEDIA_WITH_PROGRESS_SELECT = `
@@ -197,8 +199,8 @@ export async function createMediaItem(
           (tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
            genres, runtime, status, production_status, total_seasons, is_manual, date_added,
            completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
-           imdb_id, imdb_rating)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           imdb_id, imdb_rating, watch_providers_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.tmdbId ?? null,
           input.mediaType,
@@ -222,6 +224,7 @@ export async function createMediaItem(
           timestamp,
           input.imdbId ?? null,
           input.imdbRating ?? null,
+          input.watchProviders ? JSON.stringify(input.watchProviders) : null,
         ]
       );
 
@@ -350,6 +353,146 @@ export async function setCompletedAt(
 
 export async function deleteMediaItem(db: SqlExecutor, id: number): Promise<void> {
   await db.runAsync('DELETE FROM media_items WHERE id = ?', [id]);
+}
+
+/** Atualiza apenas o cache de provedores (Onde assistir) de um título. */
+export async function updateMediaWatchProviders(
+  db: SqlExecutor,
+  mediaItemId: number,
+  providers: WatchProviders | null
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE media_items
+        SET watch_providers_json = ?,
+            updated_at = ?
+      WHERE id = ?`,
+    [providers ? JSON.stringify(providers) : null, nowIso(), mediaItemId]
+  );
+}
+
+/**
+ * Atualiza os metadados de um filme vindos do TMDB.
+ *
+ * Usa `COALESCE` para nunca apagar dados já existentes quando a fonte não
+ * trouxer um campo (por exemplo, nota IMDb indisponível no momento).
+ */
+export async function refreshMovieMetadata(
+  db: SqlExecutor,
+  mediaItemId: number,
+  input: UpdateMediaMetadataInput
+): Promise<void> {
+  const timestamp = nowIso();
+  await db.runAsync(
+    `UPDATE media_items
+        SET title = COALESCE(?, title),
+            original_title = COALESCE(?, original_title),
+            overview = COALESCE(?, overview),
+            poster_path = COALESCE(?, poster_path),
+            release_year = COALESCE(?, release_year),
+            genres = COALESCE(?, genres),
+            runtime = COALESCE(?, runtime),
+            production_status = COALESCE(?, production_status),
+            imdb_id = COALESCE(?, imdb_id),
+            imdb_rating = COALESCE(?, imdb_rating),
+            watch_providers_json = COALESCE(?, watch_providers_json),
+            metadata_updated_at = ?,
+            updated_at = ?
+      WHERE id = ?`,
+    [
+      input.title ?? null,
+      input.originalTitle ?? null,
+      input.overview ?? null,
+      input.posterPath ?? null,
+      input.releaseYear ?? null,
+      input.genres ? JSON.stringify(input.genres) : null,
+      input.runtime ?? null,
+      input.productionStatus ?? null,
+      input.imdbId ?? null,
+      input.imdbRating ?? null,
+      input.watchProviders ? JSON.stringify(input.watchProviders) : null,
+      timestamp,
+      timestamp,
+      mediaItemId,
+    ]
+  );
+}
+
+/** Campos de IMDb/provedores aceitos pela atualização parcial. */
+export interface UpdateMediaImdbInput {
+  imdbId?: string | null;
+  imdbRating?: number | null;
+  watchProviders?: WatchProviders | null;
+}
+
+/**
+ * Atualiza apenas `imdb_id`, `imdb_rating` e o cache de provedores.
+ *
+ * Diferente de `refreshMovieMetadata`, não mexe em `metadata_updated_at` nem em
+ * sinopse/gêneros: é o caminho do preenchimento silencioso de IMDb feito ao
+ * abrir a tela de detalhes. `COALESCE` impede que um `null` apague dados já
+ * salvos.
+ */
+export async function updateMediaImdbMetadata(
+  db: SqlExecutor,
+  mediaItemId: number,
+  input: UpdateMediaImdbInput
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE media_items
+        SET imdb_id = COALESCE(?, imdb_id),
+            imdb_rating = COALESCE(?, imdb_rating),
+            watch_providers_json = COALESCE(?, watch_providers_json),
+            updated_at = ?
+      WHERE id = ?`,
+    [
+      input.imdbId ?? null,
+      input.imdbRating ?? null,
+      input.watchProviders ? JSON.stringify(input.watchProviders) : null,
+      nowIso(),
+      mediaItemId,
+    ]
+  );
+}
+
+/** Título candidato à sincronização de notas do IMDb. */
+export interface MediaImdbCandidate {
+  id: number;
+  mediaType: MediaType;
+  title: string;
+  tmdbId: number | null;
+  imdbId: string | null;
+}
+
+/**
+ * Lista os títulos sem nota IMDb que ainda podem ser consultados.
+ *
+ * Cadastros manuais sem `tmdb_id` e sem `imdb_id` ficam de fora: não há como
+ * descobrir a nota deles.
+ */
+export async function listMediaMissingImdbRating(
+  db: SqlExecutor
+): Promise<MediaImdbCandidate[]> {
+  const rows = await db.getAllAsync<{
+    id: number;
+    media_type: string;
+    title: string;
+    tmdb_id: number | null;
+    imdb_id: string | null;
+  }>(
+    `SELECT id, media_type, title, tmdb_id, imdb_id
+       FROM media_items
+      WHERE imdb_rating IS NULL
+        AND (tmdb_id IS NOT NULL OR imdb_id IS NOT NULL)
+      ORDER BY title COLLATE NOCASE ASC`
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    mediaType: row.media_type === 'series' ? 'series' : 'movie',
+    title: row.title,
+    tmdbId: row.tmdb_id,
+    imdbId: row.imdb_id,
+  }));
 }
 
 export async function getRecentlyAdded(

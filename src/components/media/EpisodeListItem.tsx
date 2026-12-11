@@ -9,6 +9,7 @@ import type { Episode } from '@/types/models';
 import { AppText } from '@/components/ui/AppText';
 import { EpisodeStill } from '@/components/ui/EpisodeStill';
 import { Badge } from '@/components/ui/StatusBadge';
+import { ImdbRatingBadge } from './ImdbRatingBadge';
 
 export interface EpisodeListItemProps {
   episode: Episode;
@@ -79,8 +80,9 @@ export function EpisodeListItem({
             {!aired ? <Badge label="Futuro" /> : null}
           </View>
 
-          {ratingLabel || episode.notes ? (
+          {ratingLabel || episode.notes || episode.imdbRating !== null ? (
             <View style={styles.tags}>
+              <ImdbRatingBadge rating={episode.imdbRating} />
               {ratingLabel ? (
                 <View style={[styles.tag, { backgroundColor: theme.colors.starSoft }]}>
                   <Ionicons name="star" size={11} color={theme.colors.star} />

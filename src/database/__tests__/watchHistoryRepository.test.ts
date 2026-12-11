@@ -118,8 +118,8 @@ describe('repositório de histórico de visualizações', () => {
         [added, '2023-07-01T00:00:00.000Z', added, added, added]
       );
 
-      expect(await migrate(legacy)).toBe(5);
-      expect(await getUserVersion(legacy)).toBe(5);
+      expect(await migrate(legacy)).toBe(6);
+      expect(await getUserVersion(legacy)).toBe(6);
 
       const history = await legacy.getAllAsync<{
         media_item_id: number;
@@ -475,7 +475,7 @@ describe('repositório de histórico de visualizações', () => {
     ).rejects.toThrow(/não pertence/i);
   });
 
-  it('mantém LATEST_DB_VERSION em 5', () => {
-    expect(LATEST_DB_VERSION).toBe(5);
+  it('mantém LATEST_DB_VERSION em 6', () => {
+    expect(LATEST_DB_VERSION).toBe(6);
   });
 });

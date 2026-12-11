@@ -174,6 +174,26 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE media_items ADD COLUMN imdb_rating REAL;
     `,
   },
+  {
+    version: 6,
+    name: 'IMDb por episódio, provedores e recomendações externas',
+    statements: `
+      ALTER TABLE episodes ADD COLUMN imdb_rating REAL;
+      ALTER TABLE media_items ADD COLUMN watch_providers_json TEXT;
+
+      CREATE TABLE IF NOT EXISTS external_recommendations_cache (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'tv')),
+        source_title TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (media_type, source_title)
+      );
+
+      CREATE INDEX IF NOT EXISTS ix_external_recommendations_lookup
+        ON external_recommendations_cache(media_type, source_title);
+    `,
+  },
 ];
 
 export const LATEST_DB_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;

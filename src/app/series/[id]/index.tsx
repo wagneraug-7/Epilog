@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -8,6 +8,7 @@ import {
   getMediaItemWithProgress,
   updateMediaReview,
   updateMediaStatus,
+  updateMediaWatchProviders,
 } from '@/database/repositories/mediaRepository';
 import {
   DuplicateSeasonError,
@@ -27,7 +28,8 @@ import {
 } from '@/features/series/domain/progress';
 import { STATUS_LABELS } from '@/features/library/domain/status';
 import { toGeneratedSeasonsFromBundle } from '@/features/media/domain/tmdbImport';
-import { fetchImdbRating } from '@/services/imdb/cinemetaService';
+import { fetchImdbMetadata } from '@/services/imdb/cinemetaService';
+import { refreshMediaImdb } from '@/services/imdb/refresh';
 import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
 import { describeTmdbError } from '@/services/tmdb/client';
 import { useAsyncData, toErrorMessage } from '@/hooks/useAsyncData';
@@ -41,13 +43,15 @@ import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StatusPicker } from '@/components/forms/StatusPicker';
 import { InfoRow } from '@/components/ui/InfoRow';
-import { SeriesHeroHeader, SeriesHeaderActions } from '@/components/media/SeriesHeroHeader';
+import { SeriesHeroHeader, MediaHeaderActions } from '@/components/media/SeriesHeroHeader';
 import { SeriesProgressCard } from '@/components/media/SeriesProgressCard';
 import { SeasonListItem } from '@/components/media/SeasonListItem';
 import { SeasonFormSheet } from '@/components/media/SeasonFormSheet';
 import type { SeasonFormValues } from '@/components/media/SeasonFormSheet';
 import { MediaRatingSheet } from '@/components/media/MediaRatingSheet';
 import type { MediaReviewValue } from '@/components/media/MediaRatingSheet';
+import { WatchProvidersSection } from '@/components/media/WatchProvidersSection';
+import { ShareReviewSheet } from '@/components/share/ShareReviewSheet';
 import type { LibraryStatus, SeasonWithProgress } from '@/types/models';
 
 interface SeasonEditorState {
@@ -86,6 +90,7 @@ export default function SeriesDetailScreen() {
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [ratingOpen, setRatingOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteSeason, setConfirmDeleteSeason] = useState<number | null>(null);
   const [seasonEditor, setSeasonEditor] = useState<SeasonEditorState | null>(null);
@@ -93,11 +98,16 @@ export default function SeriesDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [refreshingMetadata, setRefreshingMetadata] = useState(false);
+  const [providersLoading, setProvidersLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionInfo, setActionInfo] = useState<string | null>(null);
+  const autoImdbRef = useRef<string | null>(null);
 
   const item = data?.item;
   const progress = data?.progress;
+  const canShare = Boolean(
+    item && (item.userRating !== null || item.notes?.trim())
+  );
   const episodes = useMemo(() => data?.episodes ?? [], [data]);
   const seasons = useMemo(() => data?.seasons ?? [], [data]);
   /** Temporadas regulares (>= 1); a temporada 0 (especiais) não conta como oficial. */
@@ -117,6 +127,71 @@ export default function SeriesDetailScreen() {
     () => seasons.reduce((max, season) => Math.max(max, season.seasonNumber), 0) + 1,
     [seasons]
   );
+
+  // Busca os provedores sob demanda para séries antigas que ainda não têm cache.
+  useEffect(() => {
+    if (!item || item.mediaType !== 'series') return;
+    if (item.watchProviders !== null || !item.tmdbId) return;
+
+    let cancelled = false;
+    void (async () => {
+      setProvidersLoading(true);
+      try {
+        const details = await client.getSeriesDetails(item.tmdbId!);
+        if (cancelled) return;
+        await updateMediaWatchProviders(
+          db,
+          item.id,
+          details.watchProviders ?? {
+            region: 'BR',
+            link: null,
+            flatrate: [],
+            rent: [],
+            buy: [],
+          }
+        );
+        if (cancelled) return;
+        refresh();
+      } catch {
+        // Silencioso: provedores são informação opcional.
+      } finally {
+        if (!cancelled) setProvidersLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [client, db, item, refresh]);
+
+  // Preenche o IMDb silenciosamente quando a série ainda não tem nota.
+  // A chave evita repetir a tentativa quando o mesmo item é recarregado.
+  useEffect(() => {
+    if (!item || item.mediaType !== 'series') return;
+    if (item.imdbRating !== null) return;
+    if (!item.tmdbId && !item.imdbId) return;
+
+    const attemptKey = `${item.id}:${item.imdbRating ?? 'null'}`;
+    if (autoImdbRef.current === attemptKey) return;
+    autoImdbRef.current = attemptKey;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await refreshMediaImdb({ db, client, item });
+        if (cancelled) return;
+        if (result.imdbRating !== null || result.episodesUpdated > 0) {
+          bumpLibraryVersion();
+        }
+      } catch {
+        // Silencioso: nota do IMDb é informação opcional e pode falhar offline.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [client, db, item]);
 
   const airedUnwatched = useMemo(
     () =>
@@ -201,8 +276,8 @@ export default function SeriesDetailScreen() {
     setActionInfo(null);
     try {
       const bundle = await client.getSeriesBundle(item.tmdbId);
-      const seasonsToApply = toGeneratedSeasonsFromBundle(bundle);
-      const imdbRating = await fetchImdbRating(bundle.media.imdbId, 'series');
+      const imdb = await fetchImdbMetadata(bundle.media.imdbId, 'series');
+      const seasonsToApply = toGeneratedSeasonsFromBundle(bundle, imdb.episodes);
       await refreshSeriesMetadata(db, item.id, {
         title: bundle.media.title,
         originalTitle: bundle.media.originalTitle,
@@ -216,7 +291,8 @@ export default function SeriesDetailScreen() {
           seasonsToApply.filter((season) => season.seasonNumber > 0).length ||
           bundle.media.totalSeasons,
         imdbId: bundle.media.imdbId,
-        imdbRating,
+        imdbRating: imdb.rating,
+        watchProviders: bundle.media.watchProviders,
         seasons: seasonsToApply,
       });
       bumpLibraryVersion();
@@ -311,11 +387,13 @@ export default function SeriesDetailScreen() {
       onBack={() => router.back()}
       headerRight={
         item ? (
-          <SeriesHeaderActions
+          <MediaHeaderActions
             canRefreshTmdb={Boolean(item.tmdbId)}
             refreshing={refreshingMetadata}
             onRefreshTmdb={refreshFromTmdb}
             onDelete={() => setConfirmDelete(true)}
+            refreshLabel="Atualizar metadados da série"
+            deleteLabel="Remover série da biblioteca"
           />
         ) : undefined
       }
@@ -360,6 +438,7 @@ export default function SeriesDetailScreen() {
               busy={busy}
               onChangeStatus={() => setStatusOpen(true)}
               onOpenRating={() => setRatingOpen(true)}
+              onShare={canShare ? () => setShareOpen(true) : undefined}
             />
 
             <SeriesProgressCard
@@ -404,6 +483,8 @@ export default function SeriesDetailScreen() {
                 </AppText>
               </View>
             ) : null}
+
+            <WatchProvidersSection providers={item.watchProviders} loading={providersLoading} />
 
             {item.genres.length > 0 ? (
               <View style={styles.block}>
@@ -506,6 +587,20 @@ export default function SeriesDetailScreen() {
           ratedEpisodeCount={item.ratedEpisodeCount}
           onClose={() => setRatingOpen(false)}
           onSave={saveReview}
+        />
+      ) : null}
+
+      {item && shareOpen ? (
+        <ShareReviewSheet
+          data={{
+            kind: 'series',
+            title: item.title,
+            subtitle: item.releaseYear ? String(item.releaseYear) : null,
+            posterPath: item.posterPath,
+            rating: item.userRating,
+            notes: item.notes,
+          }}
+          onClose={() => setShareOpen(false)}
         />
       ) : null}
 

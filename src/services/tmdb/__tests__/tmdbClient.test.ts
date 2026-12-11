@@ -202,7 +202,9 @@ describe('cliente TMDB', () => {
 
   it('solicita external_ids e mapeia o imdb_id do TMDB', async () => {
     const fetchImpl = createFetchMock((url) => {
-      expect(url.searchParams.get('append_to_response')).toBe('external_ids');
+      expect(url.searchParams.get('append_to_response')).toBe(
+        'external_ids,watch/providers'
+      );
       return jsonResponse({
         id: 603,
         title: 'Matrix',
@@ -213,6 +215,97 @@ describe('cliente TMDB', () => {
 
     const details = await clientWith(db, fetchImpl).getMovieDetails(603);
     expect(details.imdbId).toBe('tt0133093');
+    expect(details.watchProviders).toBeNull();
+  });
+
+  it('mapeia provedores do Brasil por categoria e ignora outras regiões', async () => {
+    const fetchImpl = createFetchMock(() =>
+      jsonResponse({
+        id: 603,
+        title: 'Matrix',
+        overview: 'Um hacker descobre a verdade.',
+        'watch/providers': {
+          results: {
+            US: {
+              link: 'https://www.themoviedb.org/movie/603/watch?locale=US',
+              flatrate: [{ provider_id: 999, provider_name: 'Fora do BR' }],
+            },
+            BR: {
+              link: 'https://www.themoviedb.org/movie/603/watch?locale=BR',
+              flatrate: [
+                { provider_id: 8, provider_name: 'Netflix', logo_path: '/netflix.jpg' },
+              ],
+              rent: [{ provider_id: 2, provider_name: 'Apple TV' }],
+              buy: [{ provider_id: 7, provider_name: 'Google Play' }],
+            },
+          },
+        },
+      })
+    );
+
+    const details = await clientWith(db, fetchImpl).getMovieDetails(603);
+    expect(details.watchProviders).toEqual({
+      region: 'BR',
+      link: 'https://www.themoviedb.org/movie/603/watch?locale=BR',
+      flatrate: [{ providerId: 8, providerName: 'Netflix', logoPath: '/netflix.jpg' }],
+      rent: [{ providerId: 2, providerName: 'Apple TV', logoPath: null }],
+      buy: [{ providerId: 7, providerName: 'Google Play', logoPath: null }],
+    });
+  });
+
+  it('carrega recomendações de filmes e séries pelo endpoint correto', async () => {
+    const fetchImpl = createFetchMock((url) => {
+      if (url.pathname === '/3/movie/603/recommendations') {
+        return jsonResponse({
+          page: 1,
+          total_results: 1,
+          results: [
+            {
+              id: 550,
+              title: 'Clube da Luta',
+              original_title: 'Fight Club',
+              poster_path: '/fight-club.jpg',
+              release_date: '1999-10-15',
+              popularity: 20,
+            },
+          ],
+        });
+      }
+      if (url.pathname === '/3/tv/1396/recommendations') {
+        return jsonResponse({
+          page: 1,
+          total_results: 1,
+          results: [
+            {
+              id: 60059,
+              name: 'Better Call Saul',
+              original_name: 'Better Call Saul',
+              first_air_date: '2015-02-08',
+            },
+          ],
+        });
+      }
+      return jsonResponse({ page: 1, total_results: 0, results: [] });
+    });
+
+    const client = clientWith(db, fetchImpl);
+    const movies = await client.getRecommendations(603, 'movie');
+    expect(movies[0]).toMatchObject({
+      tmdbId: 550,
+      mediaType: 'movie',
+      title: 'Clube da Luta',
+      originalTitle: 'Fight Club',
+      releaseYear: 1999,
+      posterPath: '/fight-club.jpg',
+    });
+
+    const series = await client.getRecommendations(1396, 'series');
+    expect(series[0]).toMatchObject({
+      tmdbId: 60059,
+      mediaType: 'series',
+      title: 'Better Call Saul',
+      releaseYear: 2015,
+    });
   });
 
   it('carrega temporadas de séries incluindo especiais e tolera temporada indisponível', async () => {

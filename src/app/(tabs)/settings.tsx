@@ -4,29 +4,33 @@ import Constants from 'expo-constants';
 
 import { useTheme } from '@/theme/ThemeProvider';
 import { Screen } from '@/components/layout/Screen';
-import { ScreenHeader } from '@/components/layout/ScreenHeader';
+import { TabScreenHeader } from '@/components/layout/TabScreenHeader';
 import { AppText } from '@/components/ui/AppText';
 import { AppearanceSettingsSection } from '@/components/settings/AppearanceSettingsSection';
 import { TmdbSettingsSection } from '@/components/settings/TmdbSettingsSection';
+import { ImdbSettingsSection } from '@/components/settings/ImdbSettingsSection';
+import { UpdatesSettingsSection } from '@/components/settings/UpdatesSettingsSection';
 import { BackupSettingsSection } from '@/components/settings/BackupSettingsSection';
 import { StorageSettingsSection } from '@/components/settings/StorageSettingsSection';
 import { SettingsCard, settingsStyles } from '@/components/settings/SettingsCard';
 
-const APP_VERSION = Constants.expoConfig?.version ?? '1.1.0';
+const APP_VERSION = Constants.expoConfig?.version ?? '1.3.0';
 
 export default function SettingsScreen() {
   const theme = useTheme();
 
   return (
-    <Screen>
-      <ScreenHeader
+    <Screen topPadding={0}>
+      <TabScreenHeader
         eyebrow="Preferências"
         title="Configurações"
-        subtitle="Aparência, TMDB, cache e seus backups"
+        subtitle="Aparência, TMDB, IMDb, atualizações, cache e seus backups"
       />
 
       <AppearanceSettingsSection />
       <TmdbSettingsSection />
+      <ImdbSettingsSection />
+      <UpdatesSettingsSection version={APP_VERSION} />
       <BackupSettingsSection version={APP_VERSION} />
       <StorageSettingsSection />
 
