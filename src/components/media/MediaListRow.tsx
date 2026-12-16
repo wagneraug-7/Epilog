@@ -8,6 +8,7 @@ import { Poster } from '@/components/ui/Poster';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { mediaTypeLabel } from '@/utils/format';
 import { statusLabel } from '@/features/library/domain/status';
+import { rewatchBadgeLabel } from '@/features/series/domain/rewatch';
 import type { MediaItemWithProgress } from '@/types/models';
 
 export interface MediaListRowProps {
@@ -21,6 +22,7 @@ export function MediaListRow({ item, onPress, progressLabel }: MediaListRowProps
   const isSeries = item.mediaType === 'series';
   const percent =
     isSeries && item.episodeCount > 0 ? (item.watchedEpisodeCount / item.episodeCount) * 100 : 0;
+  const rewatchLabel = isSeries ? rewatchBadgeLabel(item.status, item.rewatchCount) : null;
 
   return (
     <Pressable
@@ -61,6 +63,16 @@ export function MediaListRow({ item, onPress, progressLabel }: MediaListRowProps
               .join(' · ')}
           </AppText>
         </View>
+        {rewatchLabel ? (
+          <View
+            style={[styles.rewatchChip, { backgroundColor: theme.statusSoftColor('REWATCHING') }]}
+          >
+            <Ionicons name="repeat" size={10} color={theme.statusColor('REWATCHING')} />
+            <AppText variant="caption" color={theme.statusColor('REWATCHING')} style={styles.rewatchText}>
+              {rewatchLabel}
+            </AppText>
+          </View>
+        ) : null}
         {isSeries && item.episodeCount > 0 ? (
           <View style={styles.progress}>
             <ProgressBar
@@ -108,6 +120,19 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  rewatchChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  rewatchText: {
+    fontSize: 10,
+    lineHeight: 12,
   },
   progress: {
     gap: 5,

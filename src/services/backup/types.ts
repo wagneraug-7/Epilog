@@ -60,6 +60,7 @@ export interface BackupMedia {
   notes: string | null;
   imdbId: string | null;
   imdbRating: number | null;
+  rewatchCount: number;
   seasons: BackupSeason[];
   watchHistory?: BackupWatchEntry[];
 }

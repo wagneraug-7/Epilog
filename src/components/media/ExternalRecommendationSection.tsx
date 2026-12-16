@@ -15,6 +15,8 @@ export interface ExternalRecommendationSectionProps {
   subtitle?: string;
   items: TmdbSearchItem[];
   onPressItem: (item: TmdbSearchItem) => void;
+  actionLabel?: string;
+  onActionPress?: () => void;
 }
 
 export function ExternalRecommendationSection({
@@ -22,13 +24,21 @@ export function ExternalRecommendationSection({
   subtitle,
   items,
   onPressItem,
+  actionLabel,
+  onActionPress,
 }: ExternalRecommendationSectionProps) {
   const theme = useTheme();
   if (items.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <SectionHeader title={title} subtitle={subtitle} />
+      <SectionHeader
+        title={title}
+        subtitle={subtitle}
+        actionLabel={actionLabel}
+        onActionPress={onActionPress}
+        actionAccessibilityLabel="Ver todas as recomendações"
+      />
       <FlatList
         horizontal
         data={items}

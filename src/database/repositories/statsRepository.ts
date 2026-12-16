@@ -21,6 +21,10 @@ interface StatusCountRow {
   count: number;
 }
 
+interface RewatchTotalsRow {
+  cycles: number | null;
+}
+
 function toCount(value: number | null | undefined): number {
   return Number.isFinite(value ?? NaN) ? Number(value) : 0;
 }
@@ -33,7 +37,7 @@ function emptyStatusCounts(): LibraryStatusCounts {
 }
 
 export async function getLibraryStats(db: SqlExecutor): Promise<LibraryStats> {
-  const [totals, completedMovies, watchedEpisodes, watchTotals, statusRows] =
+  const [totals, completedMovies, watchedEpisodes, watchTotals, rewatchTotals, statusRows] =
     await Promise.all([
       db.getFirstAsync<CountRow>('SELECT COUNT(*) AS count FROM media_items'),
       db.getFirstAsync<CountRow>(
@@ -60,6 +64,11 @@ export async function getLibraryStats(db: SqlExecutor): Promise<LibraryStats> {
            JOIN media_items m ON m.id = w.media_item_id
            LEFT JOIN episodes e ON e.id = w.episode_id`
       ),
+      db.getFirstAsync<RewatchTotalsRow>(
+        `SELECT COALESCE(SUM(rewatch_count), 0) AS cycles
+           FROM media_items
+          WHERE rewatch_count > 0`
+      ),
       db.getAllAsync<StatusCountRow>(
         'SELECT status, COUNT(*) AS count FROM media_items GROUP BY status'
       ),
@@ -80,6 +89,7 @@ export async function getLibraryStats(db: SqlExecutor): Promise<LibraryStats> {
     totalMovieWatches: toCount(watchTotals?.movie_watches),
     totalEpisodeWatches: toCount(watchTotals?.episode_watches),
     totalWatchMinutes: Math.max(0, Math.round(toCount(watchTotals?.total_minutes))),
+    rewatchCycles: toCount(rewatchTotals?.cycles),
     byStatus,
   };
 }

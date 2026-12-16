@@ -26,6 +26,8 @@ export interface ThemeColors {
   statusPausedSoft: string;
   statusDropped: string;
   statusDroppedSoft: string;
+  statusRewatching: string;
+  statusRewatchingSoft: string;
   star: string;
   starSoft: string;
   success: string;
@@ -63,6 +65,8 @@ const darkColors: ThemeColors = {
   statusPausedSoft: 'rgba(245, 158, 11, 0.16)',
   statusDropped: '#EF4444',
   statusDroppedSoft: 'rgba(239, 68, 68, 0.16)',
+  statusRewatching: '#2DD4BF',
+  statusRewatchingSoft: 'rgba(45, 212, 191, 0.16)',
   star: '#A78BFA',
   starSoft: 'rgba(167, 139, 250, 0.16)',
   success: '#22C55E',
@@ -100,6 +104,8 @@ const lightColors: ThemeColors = {
   statusPausedSoft: 'rgba(180, 83, 9, 0.12)',
   statusDropped: '#B91C1C',
   statusDroppedSoft: 'rgba(185, 28, 28, 0.12)',
+  statusRewatching: '#0F766E',
+  statusRewatchingSoft: 'rgba(15, 118, 110, 0.12)',
   star: '#7C3AED',
   starSoft: 'rgba(124, 58, 237, 0.10)',
   success: '#15803D',
@@ -177,6 +183,8 @@ export function createTheme(mode: ResolvedTheme): AppTheme {
         return colors.statusPaused;
       case 'DROPPED':
         return colors.statusDropped;
+      case 'REWATCHING':
+        return colors.statusRewatching;
       case 'PLANNED':
       default:
         return colors.statusPlanned;
@@ -192,6 +200,8 @@ export function createTheme(mode: ResolvedTheme): AppTheme {
         return colors.statusPausedSoft;
       case 'DROPPED':
         return colors.statusDroppedSoft;
+      case 'REWATCHING':
+        return colors.statusRewatchingSoft;
       case 'PLANNED':
       default:
         return colors.statusPlannedSoft;

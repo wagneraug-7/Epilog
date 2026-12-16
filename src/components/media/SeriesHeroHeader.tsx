@@ -9,6 +9,7 @@ import { Badge, StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Poster } from '@/components/ui/Poster';
+import { rewatchBadgeLabel } from '@/features/series/domain/rewatch';
 import { MediaReviewCard } from './MediaReviewCard';
 import { ImdbRatingBadge } from './ImdbRatingBadge';
 
@@ -24,10 +25,12 @@ export interface SeriesHeroHeaderProps {
     | 'userRating'
     | 'notes'
     | 'imdbRating'
+    | 'rewatchCount'
   >;
   episodeAverageRating: number | null;
   ratedEpisodeCount: number;
   busy: boolean;
+  ratingLocked?: boolean;
   onChangeStatus: () => void;
   onOpenRating: () => void;
   onShare?: () => void;
@@ -38,12 +41,14 @@ export function SeriesHeroHeader({
   episodeAverageRating,
   ratedEpisodeCount,
   busy,
+  ratingLocked = false,
   onChangeStatus,
   onOpenRating,
   onShare,
 }: SeriesHeroHeaderProps) {
   const theme = useTheme();
   const productionLabel = productionStatusLabel(item.productionStatus);
+  const rewatchLabel = rewatchBadgeLabel(item.status, item.rewatchCount);
 
   return (
     <View style={styles.container}>
@@ -89,12 +94,23 @@ export function SeriesHeroHeader({
         </View>
       </View>
 
+      {rewatchLabel ? (
+        <View
+          style={[styles.rewatchChip, { backgroundColor: theme.statusSoftColor('REWATCHING') }]}
+        >
+          <AppText variant="caption" color={theme.statusColor('REWATCHING')}>
+            {rewatchLabel}
+          </AppText>
+        </View>
+      ) : null}
+
       <MediaReviewCard
         mediaType="series"
         userRating={item.userRating}
         notes={item.notes}
         episodeAverageRating={episodeAverageRating}
         ratedEpisodeCount={ratedEpisodeCount}
+        locked={ratingLocked}
         onPress={onOpenRating}
       />
 
@@ -175,5 +191,11 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  rewatchChip: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
 });

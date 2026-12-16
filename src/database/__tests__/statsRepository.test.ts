@@ -5,6 +5,7 @@ import {
   setEpisodeWatched,
 } from '@/database/repositories/seriesRepository';
 import { getLibraryStats } from '@/database/repositories/statsRepository';
+import { startSeriesRewatch } from '@/database/repositories/rewatchRepository';
 import { addWatchEntry } from '@/database/repositories/watchHistoryRepository';
 import type { Episode, GeneratedSeason } from '@/types/models';
 import { createMigratedDatabase } from './support/nodeDatabase';
@@ -49,12 +50,14 @@ describe('repositório de estatísticas', () => {
       totalMovieWatches: 0,
       totalEpisodeWatches: 0,
       totalWatchMinutes: 0,
+      rewatchCycles: 0,
       byStatus: {
         PLANNED: 0,
         WATCHING: 0,
         COMPLETED: 0,
         PAUSED: 0,
         DROPPED: 0,
+        REWATCHING: 0,
       },
     });
   });
@@ -99,6 +102,7 @@ describe('repositório de estatísticas', () => {
       COMPLETED: 2,
       PAUSED: 0,
       DROPPED: 0,
+      REWATCHING: 0,
     });
   });
 
@@ -186,8 +190,30 @@ describe('repositório de estatísticas', () => {
     expect(Number.isFinite(stats.totalWatchMinutes)).toBe(true);
   });
 
-  it('agrupa a contagem de títulos por status', async () => {
-    await createMediaItem(db, {
+  it('soma os ciclos de rewatch ao tempo e aos episódios assistidos', async () => {
+    const seriesId = await createMediaItem(db, {
+      mediaType: 'series',
+      title: 'Série reassistida',
+      runtime: 50,
+      status: 'COMPLETED',
+      seasons: [RUNTIME_SEASON],
+    });
+
+    await startSeriesRewatch(db, seriesId);
+    const episodes = await seasonEpisodes(db, seriesId);
+    for (const episode of episodes) {
+      await setEpisodeWatched(db, episode.id, true);
+    }
+
+    const stats = await getLibraryStats(db);
+
+    expect(stats.rewatchCycles).toBe(1);
+    expect(stats.watchedEpisodes).toBe(3);
+    expect(stats.totalEpisodeWatches).toBe(3);
+    expect(stats.totalWatchMinutes).toBe(135);
+  });
+
+  it('agrupa a contagem de títulos por status', async () => {    await createMediaItem(db, {
       mediaType: 'movie',
       title: 'Planejado',
       status: 'PLANNED',
@@ -223,6 +249,7 @@ describe('repositório de estatísticas', () => {
       COMPLETED: 1,
       PAUSED: 1,
       DROPPED: 1,
+      REWATCHING: 0,
     });
   });
 });

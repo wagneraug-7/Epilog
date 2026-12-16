@@ -83,7 +83,7 @@ export default function TabsLayout() {
         name="settings"
         listeners={listenersForTabSwitch}
         options={{
-          title: 'Configurações',
+          title: 'Ajustes',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'settings' : 'settings-outline'}

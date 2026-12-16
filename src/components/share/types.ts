@@ -8,6 +8,8 @@ export interface ShareReviewData {
   posterPath?: string | null;
   rating?: number | null;
   notes?: string | null;
+  rewatchCount?: number | null;
+  rewatchActive?: boolean;
 }
 
 export interface ShareRankingEntry {

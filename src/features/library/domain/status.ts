@@ -6,6 +6,7 @@ export const STATUS_LABELS: Record<LibraryStatus, string> = {
   COMPLETED: 'Concluído',
   PAUSED: 'Pausado',
   DROPPED: 'Abandonado',
+  REWATCHING: 'Reassistindo',
 };
 
 export const STATUS_SHORT_LABELS: Record<LibraryStatus, string> = {
@@ -14,6 +15,7 @@ export const STATUS_SHORT_LABELS: Record<LibraryStatus, string> = {
   COMPLETED: 'Concluído',
   PAUSED: 'Pausado',
   DROPPED: 'Abandonado',
+  REWATCHING: 'Reassistindo',
 };
 
 export const STATUS_PLURAL_LABELS: Record<LibraryStatus, string> = {
@@ -22,6 +24,7 @@ export const STATUS_PLURAL_LABELS: Record<LibraryStatus, string> = {
   COMPLETED: 'Concluídos',
   PAUSED: 'Pausados',
   DROPPED: 'Abandonados',
+  REWATCHING: 'Reassistindo',
 };
 
 export const STATUS_DESCRIPTIONS: Record<LibraryStatus, string> = {
@@ -30,6 +33,7 @@ export const STATUS_DESCRIPTIONS: Record<LibraryStatus, string> = {
   COMPLETED: 'Finalizado por você.',
   PAUSED: 'Pausado por enquanto.',
   DROPPED: 'Você decidiu não continuar.',
+  REWATCHING: 'Revendo a série do começo, contando um novo ciclo.',
 };
 
 export const STATUS_ORDER: LibraryStatus[] = [
@@ -37,6 +41,7 @@ export const STATUS_ORDER: LibraryStatus[] = [
   'WATCHING',
   'PAUSED',
   'COMPLETED',
+  'REWATCHING',
   'DROPPED',
 ];
 
@@ -52,7 +57,8 @@ export type LibraryTabKey =
   | 'planned'
   | 'completed'
   | 'paused'
-  | 'dropped';
+  | 'dropped'
+  | 'rewatching';
 
 export const LIBRARY_TABS: { key: LibraryTabKey; label: string }[] = [
   { key: 'all', label: 'Todos' },
@@ -61,6 +67,7 @@ export const LIBRARY_TABS: { key: LibraryTabKey; label: string }[] = [
   { key: 'watching', label: 'Assistindo' },
   { key: 'planned', label: 'Quero assistir' },
   { key: 'completed', label: 'Concluídos' },
+  { key: 'rewatching', label: 'Reassistindo' },
   { key: 'paused', label: 'Pausados' },
   { key: 'dropped', label: 'Abandonados' },
 ];

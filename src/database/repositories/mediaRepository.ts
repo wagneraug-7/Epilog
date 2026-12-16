@@ -1,10 +1,14 @@
 import type { SqlExecutor } from '../executor';
 import type { MediaProgressRow, MediaRow } from '../rows';
-import { mapMediaRow, mapMediaWithProgressRow } from '../rows';
+import { mapMediaRow, mapMediaWithProgressRow, toLibraryStatus } from '../rows';
 import { insertSeasons } from './seriesRepository';
 import { appendMovieWatchEntryTx } from './watchHistoryRepository';
 import { normalizeTitle } from '@/utils/format';
 import { nowIso, todayIsoDate } from '@/utils/date';
+import {
+  REVIEW_LOCKED_MESSAGE,
+  canReviewMedia,
+} from '@/features/library/domain/reviewAccess';
 import type {
   CreateMediaInput,
   LibraryStatus,
@@ -199,8 +203,8 @@ export async function createMediaItem(
           (tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
            genres, runtime, status, production_status, total_seasons, is_manual, date_added,
            completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
-           imdb_id, imdb_rating, watch_providers_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           imdb_id, imdb_rating, watch_providers_json, rewatch_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.tmdbId ?? null,
           input.mediaType,
@@ -225,6 +229,7 @@ export async function createMediaItem(
           input.imdbId ?? null,
           input.imdbRating ?? null,
           input.watchProviders ? JSON.stringify(input.watchProviders) : null,
+          Math.max(0, Math.trunc(input.rewatchCount ?? 0)),
         ]
       );
 
@@ -293,6 +298,14 @@ export async function updateMediaReview(
 ): Promise<void> {
   const { userRating, notes } = review;
   if (userRating === undefined && notes === undefined) return;
+
+  const statusRow = await db.getFirstAsync<{ status: string }>(
+    'SELECT status FROM media_items WHERE id = ?',
+    [mediaItemId]
+  );
+  if (statusRow && !canReviewMedia(toLibraryStatus(statusRow.status))) {
+    throw new Error(REVIEW_LOCKED_MESSAGE);
+  }
 
   let normalizedRating: number | null | undefined;
   if (userRating === undefined) {
@@ -496,7 +509,7 @@ export async function getRecentlyWatched(
 export async function getNextEpisodes(
   db: SqlExecutor,
   limit = 12,
-  statuses: LibraryStatus[] = ['WATCHING']
+  statuses: LibraryStatus[] = ['WATCHING', 'REWATCHING']
 ): Promise<NextEpisodeInfo[]> {
   const statusPlaceholders = statuses.map(() => '?').join(', ');
   const rows = await db.getAllAsync<{
@@ -578,7 +591,7 @@ export async function getContinueWatching(
 ): Promise<MediaItemWithProgress[]> {
   return listMediaWithProgress(db, {
     mediaTypes: ['series'],
-    statuses: ['WATCHING'],
+    statuses: ['WATCHING', 'REWATCHING'],
     sort: 'recent',
     limit,
   });
@@ -602,6 +615,7 @@ export async function getLibraryCounts(
     COMPLETED: 0,
     PAUSED: 0,
     DROPPED: 0,
+    REWATCHING: 0,
   };
   let movies = 0;
   let series = 0;

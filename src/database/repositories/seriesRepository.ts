@@ -8,6 +8,7 @@ import {
   clearSeasonWatchHistoryTx,
   ensureMediaEpisodeWatchHistoryTx,
 } from './watchHistoryRepository';
+import { completeRewatchIfFinishedTx } from './rewatchRepository';
 import type {
   Episode,
   GeneratedEpisode,
@@ -231,11 +232,11 @@ export async function setEpisodeWatched(
   episodeId: number,
   watched: boolean,
   watchedAt?: string
-): Promise<void> {
+): Promise<{ rewatchCompleted: boolean }> {
   const mediaItemId = await getMediaItemIdForEpisode(db, episodeId);
-  if (!mediaItemId) return;
+  if (!mediaItemId) return { rewatchCompleted: false };
 
-  await db.withTransactionAsync(async () => {
+  return db.withTransactionAsync(async () => {
     if (watched) {
       const effectiveAt = watchedAt ?? nowIso();
       await db.runAsync(
@@ -254,6 +255,10 @@ export async function setEpisodeWatched(
       await clearEpisodeWatchHistoryTx(db, episodeId);
     }
     await touchMediaAfterWatchChange(db, mediaItemId);
+    const rewatchCompleted = watched
+      ? await completeRewatchIfFinishedTx(db, mediaItemId)
+      : false;
+    return { rewatchCompleted };
   });
 }
 
@@ -262,12 +267,12 @@ export async function setSeasonWatched(
   seasonId: number,
   watched: boolean,
   watchedAt?: string
-): Promise<void> {
+): Promise<{ rewatchCompleted: boolean }> {
   const season = await getSeasonById(db, seasonId);
-  if (!season) return;
+  if (!season) return { rewatchCompleted: false };
   const timestamp = watched ? (watchedAt ?? nowIso()) : null;
 
-  await db.withTransactionAsync(async () => {
+  return db.withTransactionAsync(async () => {
     if (watched) {
       await db.runAsync(
         `UPDATE episodes
@@ -285,6 +290,10 @@ export async function setSeasonWatched(
       await clearSeasonWatchHistoryTx(db, seasonId);
     }
     await touchMediaAfterWatchChange(db, season.mediaItemId);
+    const rewatchCompleted = watched
+      ? await completeRewatchIfFinishedTx(db, season.mediaItemId)
+      : false;
+    return { rewatchCompleted };
   });
 }
 

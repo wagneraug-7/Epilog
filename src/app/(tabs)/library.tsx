@@ -59,6 +59,7 @@ const TYPE_OPTIONS: SegmentedOption<LibraryTypeFilter>[] = [
 const STATUS_FILTER_OPTIONS: { key: LibraryStatusFilter; label: string }[] = [
   { key: 'ALL', label: 'Todos' },
   { key: 'WATCHING', label: STATUS_PLURAL_LABELS.WATCHING },
+  { key: 'REWATCHING', label: STATUS_PLURAL_LABELS.REWATCHING },
   { key: 'PLANNED', label: STATUS_PLURAL_LABELS.PLANNED },
   { key: 'PAUSED', label: STATUS_PLURAL_LABELS.PAUSED },
   { key: 'COMPLETED', label: STATUS_PLURAL_LABELS.COMPLETED },
@@ -86,6 +87,8 @@ function filtersFromTab(tab: LibraryTabKey): {
       return { type: 'all', status: 'PLANNED' };
     case 'completed':
       return { type: 'all', status: 'COMPLETED' };
+    case 'rewatching':
+      return { type: 'all', status: 'REWATCHING' };
     case 'paused':
       return { type: 'all', status: 'PAUSED' };
     case 'dropped':
@@ -104,6 +107,7 @@ function emptyStatusCounts(): StatusCounts {
     PAUSED: 0,
     COMPLETED: 0,
     DROPPED: 0,
+    REWATCHING: 0,
   };
 }
 
@@ -274,33 +278,32 @@ export default function LibraryScreen() {
                     } neste dispositivo`
                   : 'Todos os seus filmes e séries'
               }
-              right={
-                <View style={styles.headerActions}>
-                  <Button
-                    label="Ranking"
-                    icon="trophy-outline"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => router.push('/leaderboard')}
-                    accessibilityHint="Abre o ranking pessoal de séries e filmes"
-                  />
-                  <Button
-                    label="Resenhas"
-                    icon="document-text-outline"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => router.push('/reviews')}
-                    accessibilityHint="Abre suas resenhas de séries e filmes"
-                  />
-                  <IconButton
-                    icon="add"
-                    accessibilityLabel="Cadastrar título manualmente"
-                    onPress={() => router.push('/add')}
-                    variant="surface"
-                  />
-                </View>
-              }
             />
+
+            <View style={styles.headerActions}>
+              <Button
+                label="Ranking"
+                icon="trophy-outline"
+                variant="ghost"
+                size="sm"
+                onPress={() => router.push('/leaderboard')}
+                accessibilityHint="Abre o ranking pessoal de séries e filmes"
+              />
+              <Button
+                label="Resenhas"
+                icon="document-text-outline"
+                variant="ghost"
+                size="sm"
+                onPress={() => router.push('/reviews')}
+                accessibilityHint="Abre suas resenhas de séries e filmes"
+              />
+              <IconButton
+                icon="add"
+                accessibilityLabel="Cadastrar título manualmente"
+                onPress={() => router.push('/add')}
+                variant="surface"
+              />
+            </View>
 
             <Input
               placeholder="Buscar por título ou título original"
@@ -502,6 +505,7 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
   },
   filters: {

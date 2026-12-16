@@ -83,11 +83,23 @@ describe('resenhas e anotações', () => {
     const emptyNotes = await createMediaItem(db, {
       mediaType: 'movie',
       title: 'Filme sem texto',
-      status: 'PLANNED',
+      status: 'WATCHING',
     });
     await updateMediaReview(db, emptyNotes, { notes: '   ' });
 
     const countsAfterMovies = await getCommentedEpisodeCounts(db);
     expect(countsAfterMovies.size).toBe(0);
+  });
+
+  it('impede avaliar títulos ainda não assistidos', async () => {
+    const planned = await createMediaItem(db, {
+      mediaType: 'movie',
+      title: 'Filme planejado',
+      status: 'PLANNED',
+    });
+
+    await expect(
+      updateMediaReview(db, planned, { userRating: 9, notes: 'Cedo demais.' })
+    ).rejects.toThrow(/assistido/);
   });
 });

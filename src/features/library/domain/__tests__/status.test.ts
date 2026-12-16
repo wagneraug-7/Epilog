@@ -15,6 +15,7 @@ describe('rótulos e ordem de status', () => {
       COMPLETED: 'Concluído',
       PAUSED: 'Pausado',
       DROPPED: 'Abandonado',
+      REWATCHING: 'Reassistindo',
     });
     expect(Object.keys(STATUS_LABELS).sort()).toEqual([...LIBRARY_STATUSES].sort());
     expect(statusLabel('COMPLETED')).toBe('Concluído');
@@ -26,6 +27,7 @@ describe('rótulos e ordem de status', () => {
       'WATCHING',
       'PAUSED',
       'COMPLETED',
+      'REWATCHING',
       'DROPPED',
     ]);
     expect(new Set(STATUS_ORDER).size).toBe(STATUS_ORDER.length);
@@ -40,6 +42,7 @@ describe('rótulos e ordem de status', () => {
       'watching',
       'planned',
       'completed',
+      'rewatching',
       'paused',
       'dropped',
     ]);

@@ -222,6 +222,8 @@ export default function HomeScreen() {
           subtitle={`Baseado em ${externalRecommendations.series.sourceTitle}`}
           items={externalRecommendations.series.items}
           onPressItem={openExternalRecommendation}
+          actionLabel="Ver mais"
+          onActionPress={() => router.push('/recommendations')}
         />
       ) : null}
 
@@ -231,7 +233,21 @@ export default function HomeScreen() {
           subtitle={`Baseado em ${externalRecommendations.movie.sourceTitle}`}
           items={externalRecommendations.movie.items}
           onPressItem={openExternalRecommendation}
+          actionLabel="Ver mais"
+          onActionPress={() => router.push('/recommendations')}
         />
+      ) : null}
+
+      {!externalRecommendations.series && !externalRecommendations.movie ? (
+        <View style={styles.section}>
+          <SectionHeader
+            title="Recomendações"
+            subtitle="Sugestões a partir dos títulos que você mais gostou"
+            actionLabel="Ver mais"
+            actionAccessibilityLabel="Abrir a tela de recomendações"
+            onActionPress={() => router.push('/recommendations')}
+          />
+        </View>
       ) : null}
 
       {data && data.recentWatchHistory.length > 0 ? (

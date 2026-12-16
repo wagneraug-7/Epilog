@@ -10,4 +10,6 @@ export const SHARE_COLORS = {
   accent: '#8B5CF6',
   accentSoft: 'rgba(139, 92, 246, 0.16)',
   star: '#A78BFA',
+  rewatch: '#2DD4BF',
+  rewatchSoft: 'rgba(45, 212, 191, 0.16)',
 } as const;

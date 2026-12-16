@@ -49,7 +49,9 @@ export function SettingsCard({
         style={styles.cardHeader}
       >
         <View style={styles.headerRow}>
-          <AppText variant="subtitle">{title}</AppText>
+          <AppText variant="subtitle" style={styles.headerTitle}>
+            {title}
+          </AppText>
           {collapsible ? (
             <Ionicons
               name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -153,6 +155,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  headerTitle: {
+    flex: 1,
   },
   cardBody: {
     gap: 12,

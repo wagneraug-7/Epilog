@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
@@ -21,12 +21,23 @@ import {
   setSeasonWatched,
   updateSeason,
 } from '@/database/repositories/seriesRepository';
+import {
+  cancelSeriesRewatch,
+  decrementRewatchCount,
+  startSeriesRewatch,
+} from '@/database/repositories/rewatchRepository';
 import { formatDate, isEpisodeAired } from '@/utils/date';
 import {
   computeSeriesProgress,
   suggestSeriesCompletion,
 } from '@/features/series/domain/progress';
 import { STATUS_LABELS } from '@/features/library/domain/status';
+import { REVIEW_LOCKED_HINT, canReviewMedia } from '@/features/library/domain/reviewAccess';
+import {
+  canStartSeriesRewatch,
+  isRewatchActive,
+  rewatchCountLabel,
+} from '@/features/series/domain/rewatch';
 import { toGeneratedSeasonsFromBundle } from '@/features/media/domain/tmdbImport';
 import { fetchImdbMetadata } from '@/services/imdb/cinemetaService';
 import { refreshMediaImdb } from '@/services/imdb/refresh';
@@ -93,6 +104,8 @@ export default function SeriesDetailScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteSeason, setConfirmDeleteSeason] = useState<number | null>(null);
+  const [confirmCancelRewatch, setConfirmCancelRewatch] = useState(false);
+  const [confirmDecrementRewatch, setConfirmDecrementRewatch] = useState(false);
   const [seasonEditor, setSeasonEditor] = useState<SeasonEditorState | null>(null);
   const [seasonError, setSeasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,6 +121,9 @@ export default function SeriesDetailScreen() {
   const canShare = Boolean(
     item && (item.userRating !== null || item.notes?.trim())
   );
+  const ratingLocked = item ? !canReviewMedia(item.status) : false;
+  const rewatchActive = item ? isRewatchActive(item.status) : false;
+  const canStartRewatch = item ? canStartSeriesRewatch(item) : false;
   const episodes = useMemo(() => data?.episodes ?? [], [data]);
   const seasons = useMemo(() => data?.seasons ?? [], [data]);
   const regularSeasons = useMemo(
@@ -235,13 +251,90 @@ export default function SeriesDetailScreen() {
     bumpLibraryVersion();
   };
 
+  const promptRewatchCompleted = () => {
+    Alert.alert(
+      'Ciclo de reassistida concluído',
+      'Você terminou mais uma vez esta série. Quer atualizar sua nota ou resenha?',
+      [
+        { text: 'Agora não', style: 'cancel' },
+        { text: 'Revisar', onPress: () => setRatingOpen(true) },
+      ]
+    );
+  };
+
+  const openRating = () => {
+    if (ratingLocked) {
+      setActionInfo(REVIEW_LOCKED_HINT);
+      return;
+    }
+    setRatingOpen(true);
+  };
+
+  const startRewatch = async () => {
+    if (!item) return;
+    setBusy(true);
+    setActionError(null);
+    setActionInfo(null);
+    try {
+      await startSeriesRewatch(db, item.id);
+      bumpLibraryVersion();
+      setActionInfo(
+        'Reassistida iniciada. Os episódios regulares foram desmarcados para o novo ciclo.'
+      );
+    } catch (cause) {
+      setActionError(toErrorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelRewatch = async () => {
+    if (!item) return;
+    setBusy(true);
+    setActionError(null);
+    setActionInfo(null);
+    try {
+      await cancelSeriesRewatch(db, item.id);
+      setConfirmCancelRewatch(false);
+      bumpLibraryVersion();
+      setActionInfo('Reassistida cancelada. A série voltou para Concluído sem somar um ciclo.');
+    } catch (cause) {
+      setActionError(toErrorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undoRewatchCycle = async () => {
+    if (!item) return;
+    setBusy(true);
+    setActionError(null);
+    setActionInfo(null);
+    try {
+      const count = await decrementRewatchCount(db, item.id);
+      setConfirmDecrementRewatch(false);
+      bumpLibraryVersion();
+      setActionInfo(
+        count === 0
+          ? 'Contador de reassistidas zerado. Episódios e histórico foram preservados.'
+          : `Contador de reassistidas ajustado para ${count}.`
+      );
+    } catch (cause) {
+      setActionError(toErrorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const markNext = async () => {
     if (!nextEpisodeRecord) return;
     setBusy(true);
     setActionError(null);
+    setActionInfo(null);
     try {
-      await setEpisodeWatched(db, nextEpisodeRecord.id, true);
+      const result = await setEpisodeWatched(db, nextEpisodeRecord.id, true);
       bumpLibraryVersion();
+      if (result.rewatchCompleted) promptRewatchCompleted();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -252,9 +345,11 @@ export default function SeriesDetailScreen() {
   const toggleSeason = async (seasonId: number, watched: boolean) => {
     setBusy(true);
     setActionError(null);
+    setActionInfo(null);
     try {
-      await setSeasonWatched(db, seasonId, watched);
+      const result = await setSeasonWatched(db, seasonId, watched);
       bumpLibraryVersion();
+      if (result.rewatchCompleted) promptRewatchCompleted();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -429,8 +524,9 @@ export default function SeriesDetailScreen() {
               episodeAverageRating={item.episodeAverageRating}
               ratedEpisodeCount={item.ratedEpisodeCount}
               busy={busy}
+              ratingLocked={ratingLocked}
               onChangeStatus={() => setStatusOpen(true)}
-              onOpenRating={() => setRatingOpen(true)}
+              onOpenRating={openRating}
               onShare={canShare ? () => setShareOpen(true) : undefined}
             />
 
@@ -448,6 +544,58 @@ export default function SeriesDetailScreen() {
               onRefreshTmdb={refreshFromTmdb}
               onComplete={() => void changeStatus('COMPLETED')}
             />
+
+            {rewatchActive || canStartRewatch || item.rewatchCount >= 1 ? (
+              <View
+                style={[
+                  styles.infoCard,
+                  { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                ]}
+              >
+                <View style={styles.sectionHeader}>
+                  <AppText variant="subtitle">Reassistir</AppText>
+                  <AppText variant="caption" color={theme.colors.textMuted}>
+                    {rewatchCountLabel(item.rewatchCount)}
+                  </AppText>
+                </View>
+                <View style={styles.rewatchActions}>
+                  {canStartRewatch ? (
+                    <Button
+                      label="Reassistir série"
+                      icon="repeat"
+                      variant="secondary"
+                      size="sm"
+                      onPress={startRewatch}
+                      disabled={busy}
+                      loading={busy}
+                      accessibilityHint="Desmarca os episódios regulares e inicia um novo ciclo"
+                    />
+                  ) : null}
+                  {rewatchActive ? (
+                    <Button
+                      label="Cancelar rewatch"
+                      icon="close-circle-outline"
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => setConfirmCancelRewatch(true)}
+                      disabled={busy}
+                      accessibilityHint="Restaura os episódios e volta a série para Concluído"
+                    />
+                  ) : null}
+                  {item.rewatchCount >= 1 ? (
+                    <Button
+                      label="Desfazer conclusão"
+                      icon="remove-circle-outline"
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => setConfirmDecrementRewatch(true)}
+                      disabled={busy}
+                      accessibilityHint="Diminui em um o contador de ciclos reassistidos"
+                    />
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
 
             {actionInfo ? (
               <View style={[styles.infoBox, { backgroundColor: theme.colors.accentSoft }]}>
@@ -592,6 +740,8 @@ export default function SeriesDetailScreen() {
             posterPath: item.posterPath,
             rating: item.userRating,
             notes: item.notes,
+            rewatchCount: item.rewatchCount,
+            rewatchActive: item.status === 'REWATCHING',
           }}
           onClose={() => setShareOpen(false)}
         />
@@ -652,6 +802,35 @@ export default function SeriesDetailScreen() {
         }}
         onConfirm={removeSeason}
       />
+
+      <ConfirmDialog
+        visible={confirmCancelRewatch}
+        title="Cancelar reassistida?"
+        message="Todos os episódios regulares serão marcados como assistidos novamente e a série voltará para Concluído. Nenhum ciclo será somado ao contador."
+        confirmLabel="Cancelar rewatch"
+        cancelLabel="Continuar"
+        loading={busy}
+        onCancel={() => {
+          if (!busy) setConfirmCancelRewatch(false);
+        }}
+        onConfirm={cancelRewatch}
+      />
+
+      <ConfirmDialog
+        visible={confirmDecrementRewatch}
+        title="Desfazer uma reassistida?"
+        message={`O contador de ciclos passará de ${item?.rewatchCount ?? 0} para ${Math.max(
+          (item?.rewatchCount ?? 0) - 1,
+          0
+        )}. Episódios, notas e histórico não serão alterados.`}
+        confirmLabel="Desfazer"
+        destructive
+        loading={busy}
+        onCancel={() => {
+          if (!busy) setConfirmDecrementRewatch(false);
+        }}
+        onConfirm={undoRewatchCycle}
+      />
     </DetailScreen>
   );
 }
@@ -690,6 +869,11 @@ const styles = StyleSheet.create({
   },
   seasonList: {
     gap: 10,
+  },
+  rewatchActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   infoCard: {
     borderWidth: 1,

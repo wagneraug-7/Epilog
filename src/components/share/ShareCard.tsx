@@ -17,6 +17,11 @@ export function ShareCard({ data, width, includeNotes }: ShareCardProps) {
   const notes = data.notes?.trim() ?? '';
   const showNotes = includeNotes && notes.length > 0;
   const hasRating = data.rating !== null && data.rating !== undefined;
+  const rewatchLabel = data.rewatchActive
+    ? 'Reassistindo'
+    : data.rewatchCount && data.rewatchCount >= 1
+      ? `Rewatch · ${data.rewatchCount + 1}ª vez`
+      : null;
 
   return (
     <View style={[styles.card, { width }]}>
@@ -62,6 +67,14 @@ export function ShareCard({ data, width, includeNotes }: ShareCardProps) {
             >
               {data.subtitle}
             </AppText>
+          ) : null}
+
+          {rewatchLabel ? (
+            <View style={styles.rewatchChip}>
+              <AppText variant="overline" color={SHARE_COLORS.rewatch}>
+                {rewatchLabel}
+              </AppText>
+            </View>
           ) : null}
 
           {hasRating ? (
@@ -143,6 +156,13 @@ const styles = StyleSheet.create({
   codeChip: {
     alignSelf: 'flex-start',
     backgroundColor: SHARE_COLORS.accentSoft,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  rewatchChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: SHARE_COLORS.rewatchSoft,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,

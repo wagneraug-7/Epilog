@@ -74,6 +74,7 @@ function ThemedApp() {
       >
         <Stack.Screen name="leaderboard" options={{ title: 'Ranking' }} />
         <Stack.Screen name="reviews" options={{ title: 'Resenhas' }} />
+        <Stack.Screen name="recommendations" options={{ title: 'Recomendações' }} />
         <Stack.Screen name="movie/[id]" options={{ title: '' }} />
         <Stack.Screen name="series/[id]" options={{ title: '' }} />
         <Stack.Screen name="series/[id]/season/[seasonId]" options={{ title: '' }} />

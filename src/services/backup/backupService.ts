@@ -122,6 +122,7 @@ export async function exportBackup(
       notes: media.notes,
       imdbId: media.imdbId,
       imdbRating: media.imdbRating,
+      rewatchCount: media.rewatchCount,
       seasons: media.mediaType === 'series' ? seasons : [],
       watchHistory:
         media.mediaType === 'movie' ? (watchByMovie.get(row.id) ?? []) : undefined,
@@ -309,8 +310,8 @@ async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<num
       (tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
        genres, runtime, status, production_status, total_seasons, is_manual, date_added,
        completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
-       user_rating, notes, imdb_id, imdb_rating)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       user_rating, notes, imdb_id, imdb_rating, rewatch_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       item.tmdbId,
       item.mediaType,
@@ -336,6 +337,7 @@ async function insertBackupItem(db: SqlExecutor, item: BackupMedia): Promise<num
       item.notes,
       item.imdbId,
       item.imdbRating,
+      item.rewatchCount,
     ]
   );
 
@@ -372,6 +374,7 @@ async function mergeBackupItem(
             notes = COALESCE(notes, ?),
             imdb_id = COALESCE(imdb_id, ?),
             imdb_rating = COALESCE(imdb_rating, ?),
+            rewatch_count = MAX(rewatch_count, ?),
             updated_at = ?
       WHERE id = ?`,
     [
@@ -387,6 +390,7 @@ async function mergeBackupItem(
       item.notes,
       item.imdbId,
       item.imdbRating,
+      item.rewatchCount,
       timestamp,
       existing.id,
     ]

@@ -37,6 +37,7 @@ import { MediaRatingSheet } from '@/components/media/MediaRatingSheet';
 import type { MediaReviewValue } from '@/components/media/MediaRatingSheet';
 import { ShareReviewSheet } from '@/components/share/ShareReviewSheet';
 import { STATUS_LABELS } from '@/features/library/domain/status';
+import { REVIEW_LOCKED_HINT, canReviewMedia } from '@/features/library/domain/reviewAccess';
 import { formatDate, formatRelativeDate, formatRuntime } from '@/utils/date';
 import { mediaTypeLabel } from '@/utils/format';
 import type { LibraryStatus } from '@/types/models';
@@ -191,6 +192,15 @@ export default function MovieDetailScreen() {
   const canShare = Boolean(
     movie && (movie.userRating !== null || movie.notes?.trim())
   );
+  const ratingLocked = movie ? !canReviewMedia(movie.status) : false;
+
+  const openRating = () => {
+    if (ratingLocked) {
+      setActionInfo(REVIEW_LOCKED_HINT);
+      return;
+    }
+    setRatingOpen(true);
+  };
 
   const deleteMovie = async () => {
     if (!movie) return;
@@ -302,7 +312,8 @@ export default function MovieDetailScreen() {
               mediaType="movie"
               userRating={movie.userRating}
               notes={movie.notes}
-              onPress={() => setRatingOpen(true)}
+              locked={ratingLocked}
+              onPress={openRating}
             />
 
             <View style={styles.actions}>

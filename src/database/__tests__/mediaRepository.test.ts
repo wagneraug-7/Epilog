@@ -25,7 +25,7 @@ async function createMovie(
   title: string,
   options: {
     releaseYear?: number;
-    status?: 'PLANNED' | 'WATCHING' | 'COMPLETED' | 'PAUSED' | 'DROPPED';
+    status?: 'PLANNED' | 'WATCHING' | 'COMPLETED' | 'PAUSED' | 'DROPPED' | 'REWATCHING';
     tmdbId?: number | null;
     dateAdded?: string;
   } = {}
@@ -44,7 +44,7 @@ async function createSeries(
   db: NodeTestDatabase,
   title: string,
   options: {
-    status?: 'PLANNED' | 'WATCHING' | 'COMPLETED' | 'PAUSED' | 'DROPPED';
+    status?: 'PLANNED' | 'WATCHING' | 'COMPLETED' | 'PAUSED' | 'DROPPED' | 'REWATCHING';
     originalTitle?: string | null;
     tmdbId?: number | null;
     dateAdded?: string;
@@ -164,6 +164,7 @@ describe('repositório de mídia', () => {
         COMPLETED: 1,
         PAUSED: 0,
         DROPPED: 0,
+        REWATCHING: 0,
       },
     });
   });
@@ -283,7 +284,7 @@ describe('repositório de mídia', () => {
   });
 
   it('salva, arredonda e limpa avaliação e anotações do título', async () => {
-    const id = await createMovie(db, 'Filme avaliado');
+    const id = await createMovie(db, 'Filme avaliado', { status: 'WATCHING' });
 
     await updateMediaReview(db, id, {
       userRating: 8.47,
@@ -306,7 +307,7 @@ describe('repositório de mídia', () => {
   });
 
   it('rejeita avaliações fora da escala de 0,1 a 10,0', async () => {
-    const id = await createMovie(db, 'Filme sem nota');
+    const id = await createMovie(db, 'Filme sem nota', { status: 'WATCHING' });
 
     await expect(updateMediaReview(db, id, { userRating: 0 })).rejects.toThrow(
       /0,1 e 10,0/
@@ -318,6 +319,29 @@ describe('repositório de mídia', () => {
       /0,1 e 10,0/
     );
     expect((await getMediaItem(db, id))?.userRating).toBeNull();
+  });
+
+  it('bloqueia nota e resenha enquanto o título está em “Quero assistir”', async () => {
+    const id = await createMovie(db, 'Filme planejado');
+
+    await expect(updateMediaReview(db, id, { userRating: 8 })).rejects.toThrow(
+      /assistido/
+    );
+    await expect(updateMediaReview(db, id, { notes: 'Resenha bloqueada.' })).rejects.toThrow(
+      /assistido/
+    );
+
+    await updateMediaStatus(db, id, 'WATCHING');
+    await updateMediaReview(db, id, { userRating: 8, notes: 'Liberado.' });
+
+    await updateMediaStatus(db, id, 'PLANNED');
+    const movie = await getMediaItem(db, id);
+    expect(movie).toMatchObject({ userRating: 8, notes: 'Liberado.' });
+
+    await expect(updateMediaReview(db, id, { userRating: 9 })).rejects.toThrow(
+      /assistido/
+    );
+    expect((await getMediaItem(db, id))?.userRating).toBe(8);
   });
 
   it('calcula a média e a contagem de episódios avaliados da série', async () => {

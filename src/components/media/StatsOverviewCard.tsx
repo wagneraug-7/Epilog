@@ -13,6 +13,7 @@ export interface StatsOverviewCardProps {
 
 const STATUS_ROWS: { status: LibraryStatus; label: string }[] = [
   { status: 'WATCHING', label: 'Em andamento' },
+  { status: 'REWATCHING', label: 'Reassistindo' },
   { status: 'COMPLETED', label: 'Concluídos' },
   { status: 'PLANNED', label: 'Planejados' },
   { status: 'PAUSED', label: 'Pausados' },
@@ -84,6 +85,13 @@ export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
       'episódio',
       'episódios'
     )}${episodeDetail ? `, ${episodeDetail}` : ''}. ` +
+    (stats.rewatchCycles > 0
+      ? `${pluralize(
+          stats.rewatchCycles,
+          'ciclo de reassistida',
+          'ciclos de reassistida'
+        )}. `
+      : '') +
     (expanded ? 'Toque para recolher os detalhes.' : 'Toque para ver o resumo por status.');
 
   return (
@@ -143,6 +151,35 @@ export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
               )}${episodeDetail ? `, ${episodeDetail}` : ''}.`}
             />
           </View>
+
+          {stats.rewatchCycles > 0 ? (
+            <View
+              accessible
+              accessibilityRole="text"
+              accessibilityLabel={`${pluralize(
+                stats.rewatchCycles,
+                'ciclo de reassistida concluído',
+                'ciclos de reassistida concluídos'
+              )}.`}
+              style={[
+                styles.rewatchRow,
+                { backgroundColor: theme.statusSoftColor('REWATCHING') },
+              ]}
+            >
+              <Ionicons
+                name="repeat"
+                size={14}
+                color={theme.statusColor('REWATCHING')}
+              />
+              <AppText variant="caption" color={theme.statusColor('REWATCHING')}>
+                {pluralize(
+                  stats.rewatchCycles,
+                  'ciclo de reassistida',
+                  'ciclos de reassistida'
+                )}
+              </AppText>
+            </View>
+          ) : null}
 
           <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
 
@@ -225,6 +262,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  rewatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   statusBlock: {
     gap: 10,

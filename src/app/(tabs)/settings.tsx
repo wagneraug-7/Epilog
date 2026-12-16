@@ -23,7 +23,7 @@ export default function SettingsScreen() {
     <Screen topPadding={0}>
       <TabScreenHeader
         eyebrow="Preferências"
-        title="Configurações"
+        title="Ajustes"
         subtitle="Aparência, notas do IMDb, atualizações, cache e seus backups"
       />
 

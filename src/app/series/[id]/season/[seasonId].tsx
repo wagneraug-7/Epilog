@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
@@ -102,14 +102,30 @@ export default function SeasonScreen() {
 
   const refreshControl = useRefreshControl(refreshing, refresh);
 
+  const notifyRewatchCompleted = () => {
+    Alert.alert(
+      'Ciclo de reassistida concluído',
+      'Você terminou mais uma vez esta série. Quer atualizar sua nota ou resenha?',
+      [
+        { text: 'Agora não', style: 'cancel' },
+        {
+          text: 'Abrir série',
+          onPress: () =>
+            router.push({ pathname: '/series/[id]', params: { id: String(seriesId) } }),
+        },
+      ]
+    );
+  };
+
   const toggleEpisode = async (episode: Episode) => {
     if (pendingEpisodeId !== null) return;
     setPendingEpisodeId(episode.id);
     setActionError(null);
     setActionInfo(null);
     try {
-      await setEpisodeWatched(db, episode.id, !episode.watched);
+      const result = await setEpisodeWatched(db, episode.id, !episode.watched);
       bumpLibraryVersion();
+      if (result.rewatchCompleted) notifyRewatchCompleted();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -123,8 +139,9 @@ export default function SeasonScreen() {
     setActionError(null);
     setActionInfo(null);
     try {
-      await setSeasonWatched(db, season.id, !allWatched);
+      const result = await setSeasonWatched(db, season.id, !allWatched);
       bumpLibraryVersion();
+      if (result.rewatchCompleted) notifyRewatchCompleted();
     } catch (cause) {
       setActionError(toErrorMessage(cause));
     } finally {
@@ -217,8 +234,14 @@ export default function SeasonScreen() {
 
   const toggleEpisodeFromDetail = async (watchedAt?: string) => {
     if (!episodeDetail) return;
-    await setEpisodeWatched(db, episodeDetail.id, !episodeDetail.watched, watchedAt);
+    const result = await setEpisodeWatched(
+      db,
+      episodeDetail.id,
+      !episodeDetail.watched,
+      watchedAt
+    );
     bumpLibraryVersion();
+    if (result.rewatchCompleted) notifyRewatchCompleted();
   };
 
   const removeEpisode = async () => {

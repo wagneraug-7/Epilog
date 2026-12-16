@@ -8,6 +8,7 @@ import { Poster } from '@/components/ui/Poster';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { formatUserRating, mediaTypeLabel } from '@/utils/format';
 import { statusLabel } from '@/features/library/domain/status';
+import { rewatchBadgeLabel } from '@/features/series/domain/rewatch';
 import type { MediaItemWithProgress } from '@/types/models';
 
 export interface MediaCardProps {
@@ -20,6 +21,7 @@ export interface MediaCardProps {
 export function MediaCard({ item, width, onPress, showRating = false }: MediaCardProps) {
   const theme = useTheme();
   const isSeries = item.mediaType === 'series';
+  const rewatchLabel = isSeries ? rewatchBadgeLabel(item.status, item.rewatchCount) : null;
   const percent =
     isSeries && item.episodeCount > 0
       ? (item.watchedEpisodeCount / item.episodeCount) * 100
@@ -52,6 +54,27 @@ export function MediaCard({ item, width, onPress, showRating = false }: MediaCar
             <Ionicons name="star" size={10} color={theme.colors.star} />
             <AppText variant="caption" color={theme.colors.star} style={styles.ratingText}>
               {formatUserRating(item.userRating)}
+            </AppText>
+          </View>
+        ) : null}
+        {rewatchLabel ? (
+          <View
+            style={[
+              styles.rewatchBadge,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.statusColor('REWATCHING'),
+              },
+            ]}
+          >
+            <Ionicons name="repeat" size={10} color={theme.statusColor('REWATCHING')} />
+            <AppText
+              variant="caption"
+              color={theme.statusColor('REWATCHING')}
+              style={styles.ratingText}
+              numberOfLines={1}
+            >
+              {rewatchLabel}
             </AppText>
           </View>
         ) : null}
@@ -109,6 +132,19 @@ const styles = StyleSheet.create({
   ratingText: {
     fontSize: 10,
     lineHeight: 12,
+  },
+  rewatchBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    maxWidth: '90%',
   },
   info: {
     marginTop: 10,

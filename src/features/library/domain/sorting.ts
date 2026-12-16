@@ -30,7 +30,7 @@ export const LIBRARY_SORT_OPTIONS: LibrarySortOptionMeta[] = [
     value: 'status',
     label: 'Por status',
     shortLabel: 'Status',
-    description: 'Assistindo, Quero assistir, Pausados, Concluídos e Abandonados.',
+    description: 'Assistindo, Reassistindo, Quero assistir, Pausados, Concluídos e Abandonados.',
   },
   {
     value: 'title_asc',
@@ -78,6 +78,7 @@ export const LIBRARY_SORT_OPTIONS: LibrarySortOptionMeta[] = [
 
 const STATUS_GROUP_ORDER: LibraryStatus[] = [
   'WATCHING',
+  'REWATCHING',
   'PLANNED',
   'PAUSED',
   'COMPLETED',

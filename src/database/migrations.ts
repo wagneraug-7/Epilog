@@ -4,6 +4,7 @@ export interface Migration {
   version: number;
   name: string;
   statements: string;
+  rebuildForeignKeys?: boolean;
 }
 
 export const MIGRATIONS: Migration[] = [
@@ -187,6 +188,72 @@ export const MIGRATIONS: Migration[] = [
         ON external_recommendations_cache(media_type, source_title);
     `,
   },
+  {
+    version: 7,
+    name: 'ciclos de rewatch',
+    rebuildForeignKeys: true,
+    statements: `
+      CREATE TABLE media_items_v7 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tmdb_id INTEGER,
+        media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'series')),
+        title TEXT NOT NULL,
+        original_title TEXT,
+        overview TEXT,
+        poster_path TEXT,
+        release_year INTEGER,
+        genres TEXT NOT NULL DEFAULT '[]',
+        runtime INTEGER,
+        status TEXT NOT NULL DEFAULT 'PLANNED'
+          CHECK (status IN ('PLANNED', 'WATCHING', 'COMPLETED', 'PAUSED', 'DROPPED', 'REWATCHING')),
+        production_status TEXT,
+        total_seasons INTEGER,
+        is_manual INTEGER NOT NULL DEFAULT 0 CHECK (is_manual IN (0, 1)),
+        date_added TEXT NOT NULL,
+        completed_at TEXT,
+        last_activity_at TEXT NOT NULL,
+        last_watched_at TEXT,
+        metadata_updated_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        user_rating REAL,
+        notes TEXT,
+        imdb_id TEXT,
+        imdb_rating REAL,
+        watch_providers_json TEXT,
+        rewatch_count INTEGER NOT NULL DEFAULT 0 CHECK (rewatch_count >= 0)
+      );
+
+      INSERT INTO media_items_v7 (
+        id, tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
+        genres, runtime, status, production_status, total_seasons, is_manual, date_added,
+        completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
+        user_rating, notes, imdb_id, imdb_rating, watch_providers_json
+      )
+      SELECT
+        id, tmdb_id, media_type, title, original_title, overview, poster_path, release_year,
+        genres, runtime, status, production_status, total_seasons, is_manual, date_added,
+        completed_at, last_activity_at, last_watched_at, metadata_updated_at, created_at, updated_at,
+        user_rating, notes, imdb_id, imdb_rating, watch_providers_json
+      FROM media_items;
+
+      DROP TABLE media_items;
+
+      ALTER TABLE media_items_v7 RENAME TO media_items;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS ux_media_tmdb
+        ON media_items(media_type, tmdb_id)
+        WHERE tmdb_id IS NOT NULL;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS ux_media_manual_title
+        ON media_items(media_type, lower(title), COALESCE(release_year, -1))
+        WHERE tmdb_id IS NULL AND is_manual = 1;
+
+      CREATE INDEX IF NOT EXISTS ix_media_status ON media_items(status);
+      CREATE INDEX IF NOT EXISTS ix_media_type ON media_items(media_type);
+      CREATE INDEX IF NOT EXISTS ix_media_last_activity ON media_items(last_activity_at);
+    `,
+  },
 ];
 
 export const LATEST_DB_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
@@ -200,10 +267,26 @@ export async function migrate(db: SqlExecutor): Promise<number> {
   let current = await getUserVersion(db);
   for (const migration of MIGRATIONS) {
     if (migration.version <= current) continue;
-    await db.withTransactionAsync(async () => {
-      await db.execAsync(migration.statements);
-      await db.execAsync(`PRAGMA user_version = ${migration.version}`);
-    });
+
+    if (migration.rebuildForeignKeys) {
+      await db.execAsync('PRAGMA foreign_keys = OFF');
+    }
+    try {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(migration.statements);
+        await db.execAsync(`PRAGMA user_version = ${migration.version}`);
+      });
+      if (migration.rebuildForeignKeys) {
+        const violations = await db.getAllAsync<{ table: string }>('PRAGMA foreign_key_check');
+        if (violations.length > 0) {
+          throw new Error('A migração do banco de dados quebrou referências entre tabelas.');
+        }
+      }
+    } finally {
+      if (migration.rebuildForeignKeys) {
+        await db.execAsync('PRAGMA foreign_keys = ON');
+      }
+    }
     current = migration.version;
   }
   return current;

@@ -44,6 +44,7 @@ function makeItem(
     imdbId: null,
     imdbRating: null,
     watchProviders: null,
+    rewatchCount: 0,
     ...overrides,
   };
 }

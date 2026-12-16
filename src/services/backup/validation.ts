@@ -109,7 +109,8 @@ function readStatus(value: unknown, path: string): LibraryStatus {
     value === 'WATCHING' ||
     value === 'COMPLETED' ||
     value === 'PAUSED' ||
-    value === 'DROPPED'
+    value === 'DROPPED' ||
+    value === 'REWATCHING'
   ) {
     return value;
   }
@@ -239,6 +240,7 @@ function validateMedia(
     notes: readNullableString(value, 'notes', path),
     imdbId: readNullableString(value, 'imdbId', path),
     imdbRating: readNullableNumber(value, 'imdbRating', path),
+    rewatchCount: readInt(value, 'rewatchCount', path, { min: 0 }) ?? 0,
     seasons: mediaType === 'series' ? seasons : [],
     watchHistory: validateWatchHistory(value.watchHistory, `${path}.watchHistory`),
   };

@@ -25,8 +25,73 @@ export interface LoadExternalRecommendationSliderOptions {
   nowMs: number;
 }
 
+export interface ExternalRecommendationSourceInput {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+}
+
+export interface LoadRecommendationsForSourceOptions {
+  db: SqlExecutor;
+  client: TmdbClient;
+  source: ExternalRecommendationSourceInput;
+  nowMs: number;
+}
+
 function cacheMediaType(mediaType: MediaType): ExternalRecommendationMediaType {
   return mediaType === 'series' ? 'tv' : 'movie';
+}
+
+export async function loadExternalRecommendationsForSource({
+  db,
+  client,
+  source,
+  nowMs,
+}: LoadRecommendationsForSourceOptions): Promise<TmdbSearchItem[]> {
+  const cacheType = cacheMediaType(source.mediaType);
+  let cached: TmdbSearchItem[] = [];
+  let cacheFresh = false;
+
+  try {
+    const entry = await getExternalRecommendationsEntry<unknown>(
+      db,
+      cacheType,
+      source.title
+    );
+    if (entry) {
+      cached = sanitizeExternalRecommendations(entry.payload);
+      cacheFresh = isExternalRecommendationCacheFresh(entry.updatedAt, nowMs);
+    }
+  } catch {
+  }
+
+  if (cacheFresh) return cached;
+
+  let hasAccess = false;
+  try {
+    hasAccess = await client.hasTmdbAccess();
+  } catch {
+    hasAccess = false;
+  }
+
+  if (!hasAccess) return cached;
+
+  try {
+    const fetched = await client.getRecommendations(source.tmdbId, source.mediaType);
+    const recommendations = sanitizeExternalRecommendations(fetched);
+    try {
+      await saveExternalRecommendations(
+        db,
+        cacheType,
+        source.title,
+        recommendations
+      );
+    } catch {
+    }
+    return recommendations;
+  } catch {
+    return cached;
+  }
 }
 
 export async function loadExternalRecommendationSlider({
@@ -40,53 +105,16 @@ export async function loadExternalRecommendationSlider({
   const source = selectExternalRecommendationSource(items, mediaType, rotationSeed);
   if (!source) return null;
 
-  const cacheType = cacheMediaType(mediaType);
-  let cached: TmdbSearchItem[] = [];
-  let cacheFresh = false;
-
-  try {
-    const entry = await getExternalRecommendationsEntry<unknown>(
-      db,
-      cacheType,
-      source.item.title
-    );
-    if (entry) {
-      cached = sanitizeExternalRecommendations(entry.payload);
-      cacheFresh = isExternalRecommendationCacheFresh(entry.updatedAt, nowMs);
-    }
-  } catch {
-  }
-
-  let recommendations: TmdbSearchItem[] = cacheFresh ? cached : [];
-
-  if (!cacheFresh) {
-    let hasAccess = false;
-    try {
-      hasAccess = await client.hasTmdbAccess();
-    } catch {
-      hasAccess = false;
-    }
-
-    if (hasAccess) {
-      try {
-        const fetched = await client.getRecommendations(source.tmdbId, mediaType);
-        recommendations = sanitizeExternalRecommendations(fetched);
-        try {
-          await saveExternalRecommendations(
-            db,
-            cacheType,
-            source.item.title,
-            recommendations
-          );
-        } catch {
-        }
-      } catch {
-        recommendations = cached;
-      }
-    } else {
-      recommendations = cached;
-    }
-  }
+  const recommendations = await loadExternalRecommendationsForSource({
+    db,
+    client,
+    source: {
+      tmdbId: source.tmdbId,
+      mediaType: source.mediaType,
+      title: source.item.title,
+    },
+    nowMs,
+  });
 
   const filtered = filterUnsavedRecommendations(
     recommendations,

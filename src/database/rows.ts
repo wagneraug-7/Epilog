@@ -38,6 +38,7 @@ export interface MediaRow {
   imdb_id: string | null;
   imdb_rating: number | null;
   watch_providers_json: string | null;
+  rewatch_count: number;
 }
 
 export interface MediaProgressRow extends MediaRow {
@@ -161,6 +162,7 @@ export function toLibraryStatus(value: string): LibraryStatus {
     case 'COMPLETED':
     case 'PAUSED':
     case 'DROPPED':
+    case 'REWATCHING':
       return value;
     case 'PLANNED':
     default:
@@ -196,6 +198,7 @@ export function mapMediaRow(row: MediaRow): MediaItem {
     imdbId: row.imdb_id,
     imdbRating: row.imdb_rating,
     watchProviders: parseWatchProviders(row.watch_providers_json),
+    rewatchCount: row.rewatch_count ?? 0,
   };
 }
 

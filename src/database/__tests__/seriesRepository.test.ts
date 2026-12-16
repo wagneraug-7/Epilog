@@ -425,9 +425,9 @@ describe('repositório de séries', () => {
     }
   });
 
-  it('aplica as migrações v2–v6 com as colunas e tabela esperadas', async () => {
-    expect(LATEST_DB_VERSION).toBe(6);
-    expect(await getUserVersion(db)).toBe(6);
+  it('aplica as migrações v2–v7 com as colunas e tabela esperadas', async () => {
+    expect(LATEST_DB_VERSION).toBe(7);
+    expect(await getUserVersion(db)).toBe(7);
 
     const columns = await db.getAllAsync<{ name: string; type: string }>(
       'PRAGMA table_info(episodes)'
@@ -449,6 +449,7 @@ describe('repositório de séries', () => {
     expect(mediaByName.get('imdb_id')).toBe('TEXT');
     expect(mediaByName.get('imdb_rating')).toBe('REAL');
     expect(mediaByName.get('watch_providers_json')).toBe('TEXT');
+    expect(mediaByName.get('rewatch_count')).toBe('INTEGER');
 
     const cacheTable = await db.getFirstAsync<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'external_recommendations_cache'"
@@ -488,7 +489,7 @@ describe('repositório de séries', () => {
         [season.lastInsertRowId, 'Episódio legado']
       );
 
-      expect(await migrate(legacy)).toBe(6);
+      expect(await migrate(legacy)).toBe(7);
 
       const episode = await legacy.getFirstAsync<{
         name: string;
@@ -501,7 +502,81 @@ describe('repositório de séries', () => {
         user_rating: null,
         notes: null,
       });
-      expect(await getUserVersion(legacy)).toBe(6);
+      expect(await getUserVersion(legacy)).toBe(7);
+    } finally {
+      legacy.close();
+    }
+  });
+
+  it('migra da v6 para a v7 preservando títulos, temporadas e episódios', async () => {
+    const legacy = createNodeDatabase();
+    try {
+      for (const migration of MIGRATIONS.slice(0, 6)) {
+        await legacy.execAsync(migration.statements);
+      }
+      await legacy.execAsync('PRAGMA user_version = 6');
+
+      const timestamp = '2020-01-01T00:00:00.000Z';
+      const media = await legacy.runAsync(
+        `INSERT INTO media_items
+           (media_type, title, status, date_added, completed_at, last_activity_at, created_at, updated_at)
+         VALUES ('series', 'Série na v6', 'COMPLETED', ?, ?, ?, ?, ?)`,
+        [timestamp, timestamp, timestamp, timestamp, timestamp]
+      );
+      const season = await legacy.runAsync(
+        'INSERT INTO seasons (media_item_id, season_number) VALUES (?, 1)',
+        [media.lastInsertRowId]
+      );
+      await legacy.runAsync(
+        `INSERT INTO episodes (season_id, episode_number, name, watched, watched_at)
+         VALUES (?, 1, 'Episódio preservado', 1, ?)`,
+        [season.lastInsertRowId, timestamp]
+      );
+
+      expect(await migrate(legacy)).toBe(7);
+      expect(await getUserVersion(legacy)).toBe(7);
+
+      const migrated = await legacy.getFirstAsync<{
+        id: number;
+        title: string;
+        status: string;
+        rewatch_count: number;
+      }>('SELECT id, title, status, rewatch_count FROM media_items');
+
+      expect(migrated).toEqual({
+        id: media.lastInsertRowId,
+        title: 'Série na v6',
+        status: 'COMPLETED',
+        rewatch_count: 0,
+      });
+
+      const counts = await legacy.getFirstAsync<{ seasons: number; episodes: number }>(
+        `SELECT (SELECT COUNT(*) FROM seasons) AS seasons,
+                (SELECT COUNT(*) FROM episodes) AS episodes`
+      );
+      expect(counts).toEqual({ seasons: 1, episodes: 1 });
+
+      const watched = await legacy.getFirstAsync<{ watched: number; watched_at: string }>(
+        'SELECT watched, watched_at FROM episodes'
+      );
+      expect(watched).toEqual({ watched: 1, watched_at: timestamp });
+
+      await legacy.runAsync("UPDATE media_items SET status = 'REWATCHING' WHERE id = ?", [
+        media.lastInsertRowId,
+      ]);
+      const updated = await legacy.getFirstAsync<{ status: string }>(
+        'SELECT status FROM media_items WHERE id = ?',
+        [media.lastInsertRowId]
+      );
+      expect(updated?.status).toBe('REWATCHING');
+
+      const indexes = await legacy.getAllAsync<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'media_items'"
+      );
+      const indexNames = indexes.map((index) => index.name);
+      expect(indexNames).toEqual(
+        expect.arrayContaining(['ux_media_tmdb', 'ux_media_manual_title', 'ix_media_status'])
+      );
     } finally {
       legacy.close();
     }
@@ -537,8 +612,8 @@ describe('repositório de séries', () => {
         );
       }
 
-      expect(await migrate(legacy)).toBe(6);
-      expect(await getUserVersion(legacy)).toBe(6);
+      expect(await migrate(legacy)).toBe(7);
+      expect(await getUserVersion(legacy)).toBe(7);
 
       const ratings = await legacy.getAllAsync<{
         episode_number: number;

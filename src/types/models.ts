@@ -1,6 +1,12 @@
 export type MediaType = 'movie' | 'series';
 
-export type LibraryStatus = 'PLANNED' | 'WATCHING' | 'COMPLETED' | 'PAUSED' | 'DROPPED';
+export type LibraryStatus =
+  | 'PLANNED'
+  | 'WATCHING'
+  | 'COMPLETED'
+  | 'PAUSED'
+  | 'DROPPED'
+  | 'REWATCHING';
 
 export const LIBRARY_STATUSES: LibraryStatus[] = [
   'PLANNED',
@@ -8,6 +14,7 @@ export const LIBRARY_STATUSES: LibraryStatus[] = [
   'COMPLETED',
   'PAUSED',
   'DROPPED',
+  'REWATCHING',
 ];
 
 export interface MediaItem {
@@ -37,6 +44,7 @@ export interface MediaItem {
   imdbId: string | null;
   imdbRating: number | null;
   watchProviders: WatchProviders | null;
+  rewatchCount: number;
 }
 
 export interface WatchProvider {
@@ -147,6 +155,7 @@ export interface CreateMediaInput {
   imdbId?: string | null;
   imdbRating?: number | null;
   watchProviders?: WatchProviders | null;
+  rewatchCount?: number;
   seasons?: GeneratedSeason[];
 }
 
@@ -220,5 +229,6 @@ export interface LibraryStats {
   totalMovieWatches: number;
   totalEpisodeWatches: number;
   totalWatchMinutes: number;
+  rewatchCycles: number;
   byStatus: LibraryStatusCounts;
 }

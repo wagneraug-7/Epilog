@@ -13,6 +13,7 @@ export interface MediaReviewCardProps {
   notes: string | null;
   episodeAverageRating?: number | null;
   ratedEpisodeCount?: number;
+  locked?: boolean;
   onPress: () => void;
 }
 
@@ -26,6 +27,7 @@ export function MediaReviewCard({
   notes,
   episodeAverageRating = null,
   ratedEpisodeCount = 0,
+  locked = false,
   onPress,
 }: MediaReviewCardProps) {
   const theme = useTheme();
@@ -38,9 +40,11 @@ export function MediaReviewCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        hasRating
-          ? `${label}: ${formatUserRating(userRating)} de 10. Toque para editar.`
-          : `${label} não definida. Toque para avaliar.`
+        locked
+          ? `${label} bloqueada. Marque o título como assistido para avaliar.`
+          : hasRating
+            ? `${label}: ${formatUserRating(userRating)} de 10. Toque para editar.`
+            : `${label} não definida. Toque para avaliar.`
       }
       onPress={onPress}
       style={({ pressed }) => [
@@ -52,8 +56,17 @@ export function MediaReviewCard({
       ]}
     >
       <View style={styles.header}>
-        <View style={[styles.iconWrap, { backgroundColor: theme.colors.starSoft }]}>
-          <Ionicons name="star" size={16} color={theme.colors.star} />
+        <View
+          style={[
+            styles.iconWrap,
+            { backgroundColor: locked ? theme.colors.surfaceMuted : theme.colors.starSoft },
+          ]}
+        >
+          <Ionicons
+            name={locked ? 'lock-closed' : 'star'}
+            size={16}
+            color={locked ? theme.colors.textMuted : theme.colors.star}
+          />
         </View>
 
         <View style={styles.ratingBlock}>
@@ -63,12 +76,16 @@ export function MediaReviewCard({
           <View style={styles.ratingRow}>
             <AppText
               variant="title"
-              color={hasRating ? theme.colors.star : theme.colors.textSecondary}
+              color={hasRating && !locked ? theme.colors.star : theme.colors.textSecondary}
               numberOfLines={1}
             >
-              {hasRating ? `${formatUserRating(userRating)} / 10` : 'Avaliar'}
+              {locked
+                ? 'Bloqueada'
+                : hasRating
+                  ? `${formatUserRating(userRating)} / 10`
+                  : 'Avaliar'}
             </AppText>
-            {showEpisodeAverage ? (
+            {showEpisodeAverage && !locked ? (
               <View
                 style={[styles.averageChip, { backgroundColor: theme.colors.surfaceMuted }]}
               >
@@ -86,7 +103,13 @@ export function MediaReviewCard({
         <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
       </View>
 
-      {notes ? (
+      {locked ? (
+        <AppText variant="caption" color={theme.colors.textMuted}>
+          {isSeries
+            ? 'Marque a série como assistida para liberar a nota e a resenha.'
+            : 'Marque o filme como assistido para liberar a nota e a resenha.'}
+        </AppText>
+      ) : notes ? (
         <AppText variant="body" color={theme.colors.textSecondary} numberOfLines={3}>
           {notes}
         </AppText>
