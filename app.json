@@ -13,10 +13,10 @@
       "fallbackToCacheTimeout": 0
     },
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "epilog",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0B0D10",
+    "backgroundColor": "#05060B",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.epilog.app",
@@ -30,13 +30,13 @@
       "versionCode": 3,
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D10",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#05060B",
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "monochromeImage": "./assets/images/adaptive-icon-monochrome.png"
       }
     },
     "web": {
-      "favicon": "./assets/favicon.png",
+      "favicon": "./assets/images/favicon.png",
       "bundler": "metro"
     },
     "plugins": [
@@ -46,12 +46,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
+          "image": "./assets/images/splash-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#0B0D10",
+          "backgroundColor": "#05060B",
           "dark": {
-            "backgroundColor": "#0B0D10"
+            "backgroundColor": "#05060B"
           }
         }
       ],

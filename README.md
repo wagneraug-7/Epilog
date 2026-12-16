@@ -251,7 +251,7 @@ cloudflare-worker/          # Proxy público do TMDB (Cloudflare Worker)
   wrangler.toml             # Configuração pronta para npx wrangler deploy
   README.md                 # Passo a passo de deploy e conexão com o app
 docs/BACKUP.md              # Formato e regras do backup JSON v6
-assets/                     # Ícones, splash e favicon
+assets/images/              # Ícone 1024px, adaptive icon, splash e favicon
 
 src/
   app/                      # Rotas do Expo Router
