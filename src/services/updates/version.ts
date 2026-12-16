@@ -1,8 +1,6 @@
 export interface RemoteVersionManifest {
   version: string;
-  /** URL direta do APK, quando o app for distribuído fora das lojas. */
   apkUrl: string | null;
-  /** Notas de versão opcionais exibidas na tela de atualizações. */
   notes: string | null;
 }
 
@@ -15,13 +13,6 @@ function versionSegments(version: string): number[] {
   return trimmed.split('.').map((part) => Number(part));
 }
 
-/**
- * Compara duas versões numéricas (`1.3.0`, `1.10.2`).
- *
- * Retorna negativo quando `a < b`, zero quando iguais e positivo quando
- * `a > b`. Componentes ausentes contam como zero, então `1.3` equivale a
- * `1.3.0`.
- */
 export function compareVersions(a: string, b: string): number {
   const left = versionSegments(a);
   const right = versionSegments(b);
@@ -36,20 +27,10 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** `true` quando o manifesto remoto anuncia uma versão mais nova. */
 export function isRemoteVersionNewer(remote: string, current: string): boolean {
   return compareVersions(remote, current) > 0;
 }
 
-/**
- * Valida o JSON opcional de `version.json`.
- *
- * Formato esperado:
- * ```json
- * { "version": "1.3.1", "apkUrl": "https://.../epilog-1.3.1.apk", "notes": "..." }
- * ```
- * Entradas sem versão válida são descartadas para nunca exibir um aviso falso.
- */
 export function parseRemoteVersionManifest(value: unknown): RemoteVersionManifest | null {
   if (typeof value !== 'object' || value === null) return null;
 

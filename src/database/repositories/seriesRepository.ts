@@ -35,11 +35,6 @@ async function touchMediaAfterWatchChange(db: SqlExecutor, mediaItemId: number):
   );
 }
 
-/**
- * Recria `media_items.total_seasons` contando apenas temporadas regulares
- * (`season_number > 0`). Especiais (temporada 0) não entram na contagem
- * oficial da série, assim como no TMDB.
- */
 export async function syncTotalSeasons(
   db: SqlExecutor,
   mediaItemId: number
@@ -136,8 +131,6 @@ export async function insertSeason(
     ]
   );
 
-  // `lastInsertRowId` não é confiável após um UPSERT que atualiza uma linha;
-  // por isso o id é sempre consultado explicitamente.
   const row = await db.getFirstAsync<{ id: number }>(
     'SELECT id FROM seasons WHERE media_item_id = ? AND season_number = ?',
     [mediaItemId, season.seasonNumber]
@@ -295,13 +288,6 @@ export async function setSeasonWatched(
   });
 }
 
-/**
- * Marca (ou desmarca) todos os episódios anteriores ao episódio informado,
- * incluindo temporadas anteriores completas. O episódio alvo não é alterado.
- *
- * Temporada 0 (especiais) fica de fora: especiais só são marcados
- * individualmente ou pela própria temporada, nunca em massa pelo fluxo regular.
- */
 export async function setPreviousEpisodesWatched(
   db: SqlExecutor,
   mediaItemId: number,
@@ -377,14 +363,6 @@ export class DuplicateSeasonError extends Error {
   }
 }
 
-/**
- * Cria uma temporada manual.
- *
- * `seasonNumber: 0` é aceito explicitamente para criar a temporada de
- * especiais — não cai no fallback `MAX(season_number) + 1`. Quando o número é
- * informado, uma temporada já existente com o mesmo número gera
- * `DuplicateSeasonError` (nada é sobrescrito).
- */
 export async function addSeason(
   db: SqlExecutor,
   mediaItemId: number,
@@ -571,13 +549,6 @@ export async function updateEpisode(
   ]);
 }
 
-/**
- * Backfill das notas IMDb de episódios já existentes.
- *
- * A fonte (Cinemeta) entrega a nota por temporada/episódio; o casamento é
- * feito por `season_number` + `episode_number`. Episódios sem nota na fonte
- * permanecem inalterados.
- */
 export async function backfillEpisodeImdbRatings(
   db: SqlExecutor,
   mediaItemId: number,
@@ -620,14 +591,6 @@ export async function deleteEpisode(db: SqlExecutor, episodeId: number): Promise
   });
 }
 
-/**
- * Atualiza os metadados de uma série vindos do TMDB.
- *
- * - Nunca altera status pessoal, data de adição ou datas de conclusão.
- * - Preserva `watched`/`watched_at` de episódios existentes.
- * - Remove apenas episódios não assistidos que deixaram de existir na fonte.
- * - Mantém temporadas antigas que ainda possuam episódios assistidos.
- */
 export async function refreshSeriesMetadata(
   db: SqlExecutor,
   mediaItemId: number,
@@ -676,8 +639,6 @@ export async function refreshSeriesMetadata(
     const existingSeasons = await getSeasonsWithProgress(db, mediaItemId);
     const incomingNumbers = new Set(input.seasons.map((s) => s.seasonNumber));
 
-    // Temporadas com dados pessoais nunca são removidas em cascata, mesmo que
-    // não tenham episódios assistidos.
     const personalRows = await db.getAllAsync<{ season_id: number }>(
       `SELECT DISTINCT e.season_id
          FROM episodes e

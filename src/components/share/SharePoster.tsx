@@ -14,12 +14,6 @@ export interface SharePosterProps {
   radius?: number;
 }
 
-/**
- * Pôster usado dentro dos cards compartilháveis.
- *
- * Reproduz o cache offline do `Poster` padrão, mas com superfícies fixas da
- * identidade Obsidiana — o card não deve mudar de cor com o tema do app.
- */
 export function SharePoster({
   posterPath,
   title,

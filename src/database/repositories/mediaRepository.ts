@@ -275,7 +275,6 @@ export async function updateMediaStatus(
       [status, completedAt, completedAt, timestamp, timestamp, id]
     );
 
-    // Primeira conclusão de um filme vira uma visualização no histórico.
     if (
       completedAt &&
       status === 'COMPLETED' &&
@@ -287,10 +286,6 @@ export async function updateMediaStatus(
   });
 }
 
-/**
- * Salva a avaliação pessoal (0.1–10.0) e as anotações gerais de um título.
- * Campos omitidos permanecem como estão; `null` limpa o valor.
- */
 export async function updateMediaReview(
   db: SqlExecutor,
   mediaItemId: number,
@@ -355,7 +350,6 @@ export async function deleteMediaItem(db: SqlExecutor, id: number): Promise<void
   await db.runAsync('DELETE FROM media_items WHERE id = ?', [id]);
 }
 
-/** Atualiza apenas o cache de provedores (Onde assistir) de um título. */
 export async function updateMediaWatchProviders(
   db: SqlExecutor,
   mediaItemId: number,
@@ -370,12 +364,6 @@ export async function updateMediaWatchProviders(
   );
 }
 
-/**
- * Atualiza os metadados de um filme vindos do TMDB.
- *
- * Usa `COALESCE` para nunca apagar dados já existentes quando a fonte não
- * trouxer um campo (por exemplo, nota IMDb indisponível no momento).
- */
 export async function refreshMovieMetadata(
   db: SqlExecutor,
   mediaItemId: number,
@@ -417,21 +405,12 @@ export async function refreshMovieMetadata(
   );
 }
 
-/** Campos de IMDb/provedores aceitos pela atualização parcial. */
 export interface UpdateMediaImdbInput {
   imdbId?: string | null;
   imdbRating?: number | null;
   watchProviders?: WatchProviders | null;
 }
 
-/**
- * Atualiza apenas `imdb_id`, `imdb_rating` e o cache de provedores.
- *
- * Diferente de `refreshMovieMetadata`, não mexe em `metadata_updated_at` nem em
- * sinopse/gêneros: é o caminho do preenchimento silencioso de IMDb feito ao
- * abrir a tela de detalhes. `COALESCE` impede que um `null` apague dados já
- * salvos.
- */
 export async function updateMediaImdbMetadata(
   db: SqlExecutor,
   mediaItemId: number,
@@ -454,7 +433,6 @@ export async function updateMediaImdbMetadata(
   );
 }
 
-/** Título candidato à sincronização de notas do IMDb. */
 export interface MediaImdbCandidate {
   id: number;
   mediaType: MediaType;
@@ -463,12 +441,6 @@ export interface MediaImdbCandidate {
   imdbId: string | null;
 }
 
-/**
- * Lista os títulos sem nota IMDb que ainda podem ser consultados.
- *
- * Cadastros manuais sem `tmdb_id` e sem `imdb_id` ficam de fora: não há como
- * descobrir a nota deles.
- */
 export async function listMediaMissingImdbRating(
   db: SqlExecutor
 ): Promise<MediaImdbCandidate[]> {
@@ -521,14 +493,6 @@ export async function getRecentlyWatched(
   return rows.map(mapMediaWithProgressRow);
 }
 
-/**
- * Próximo episódio já exibido de cada série em andamento. Séries com todos os
- * episódios exibidos assistidos não aparecem nesta lista (estão "Em dia").
- *
- * Temporada 0 (especiais) nunca é escolhida: a lista considera apenas
- * episódios de temporadas regulares (`season_number > 0`), para não competir
- * com o fluxo principal da série.
- */
 export async function getNextEpisodes(
   db: SqlExecutor,
   limit = 12,

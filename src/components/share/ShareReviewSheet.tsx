@@ -15,12 +15,6 @@ export interface ShareReviewSheetProps {
   onClose: () => void;
 }
 
-/**
- * Prévia e exportação de uma avaliação como imagem.
- *
- * O switch permite incluir ou não a resenha escrita. A captura usa o card
- * renderizado dentro do próprio modal, em PNG de alta resolução.
- */
 export function ShareReviewSheet({ data, onClose }: ShareReviewSheetProps) {
   const theme = useTheme();
   const { width: windowWidth } = useWindowDimensions();

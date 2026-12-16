@@ -73,7 +73,6 @@ export default function PreviewScreen() {
 
   const bundle = data?.bundle ?? null;
 
-  /** Notas IMDb por temporada/episódio, usadas nos cartões da prévia. */
   const imdbRatingsBySeason = useMemo(() => {
     const map: Record<number, Record<number, number>> = {};
     for (const episode of data?.imdb.episodes ?? []) {
@@ -92,7 +91,6 @@ export default function PreviewScreen() {
   const [seasonErrors, setSeasonErrors] = useState<Record<number, string>>({});
   const seasonRequestSeq = useRef(0);
 
-  /** Temporadas regulares em ordem crescente e a Temporada 0 (Especiais) no final. */
   const orderedSeasons = useMemo(() => {
     const summaries = bundle?.seasonSummaries ?? [];
     const regular = summaries
@@ -102,7 +100,6 @@ export default function PreviewScreen() {
     return [...regular, ...specials];
   }, [bundle]);
 
-  // Trocar de título reinicia a expansão e os episódios já carregados.
   useEffect(() => {
     seasonRequestSeq.current += 1;
     setExpandedSeason(null);
@@ -151,8 +148,6 @@ export default function PreviewScreen() {
       setExpandedSeason(seasonNumber);
       if (episodesBySeason[seasonNumber] !== undefined) return;
 
-      // O pacote da série já baixou os episódios desta temporada pelo mesmo
-      // endpoint; exibir de imediato evita qualquer piscada de skeleton.
       const bundled = bundle?.seasons.find(
         (season) => season.seasonNumber === seasonNumber
       );

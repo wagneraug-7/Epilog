@@ -20,10 +20,6 @@ import {
   type InlineMessage,
 } from '@/components/settings/SettingsCard';
 
-/**
- * Seção de armazenamento: mostra o tamanho do cache de imagens e permite
- * limpá-lo com confirmação. O histórico da biblioteca não é afetado.
- */
 export function StorageSettingsSection() {
   const theme = useTheme();
 
@@ -33,7 +29,6 @@ export function StorageSettingsSection() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [message, setMessage] = useState<InlineMessage | null>(null);
 
-  // Recarrega ao ganhar foco para refletir imagens baixadas em outras telas.
   const loadStats = useCallback(() => {
     let active = true;
     getImageCacheStats()

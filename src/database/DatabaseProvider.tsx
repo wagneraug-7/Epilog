@@ -71,7 +71,6 @@ export function useDatabase(): DatabaseContextValue {
   return context;
 }
 
-/** Use apenas dentro de telas renderizadas após o banco estar pronto. */
 export function useDatabaseExecutor(): SqlExecutor {
   const { db } = useDatabase();
   if (!db) {

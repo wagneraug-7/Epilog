@@ -119,7 +119,6 @@ function parseProviderList(value: unknown): WatchProvider[] {
   return providers;
 }
 
-/** Lê o cache JSON de provedores, tolerando dados antigos ou corrompidos. */
 export function parseWatchProviders(
   raw: string | null | undefined
 ): WatchProviders | null {

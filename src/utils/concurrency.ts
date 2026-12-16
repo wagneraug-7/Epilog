@@ -1,8 +1,3 @@
-/**
- * Executa tarefas assíncronas com concorrência limitada, preservando a ordem
- * dos resultados. Usado ao carregar temporadas do TMDB sem abrir dezenas de
- * requisições simultâneas.
- */
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],
   limit: number,

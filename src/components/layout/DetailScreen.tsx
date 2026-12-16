@@ -11,10 +11,6 @@ export interface DetailScreenProps {
   headerRight?: React.ReactNode;
 }
 
-/**
- * Estrutura de telas de detalhe: cabeçalho fixo com voltar e conteúdo rolável
- * (a própria tela decide entre ScrollView e FlatList).
- */
 export function DetailScreen({ children, onBack, title, headerRight }: DetailScreenProps) {
   const theme = useTheme();
   return (

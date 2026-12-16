@@ -27,12 +27,6 @@ function isThemeMode(value: string | null): value is ThemeMode {
   return value === 'dark' || value === 'light' || value === 'system';
 }
 
-/**
- * O ThemeProvider fica acima do gate do banco porque as telas de carregamento
- * e de erro (mostradas enquanto o SQLite abre) também usam componentes
- * temáticos. Enquanto `db` é nulo, o tema padrão escuro é usado e a preferência
- * salva é lida assim que o banco fica pronto.
- */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { db } = useDatabase();
   const systemScheme = useColorScheme();
@@ -48,7 +42,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         if (isThemeMode(stored)) setModeState(stored);
       })
       .catch(() => {
-        // O tema padrão escuro continua funcionando mesmo se a leitura falhar.
       })
       .finally(() => {
         if (active) setIsLoaded(true);

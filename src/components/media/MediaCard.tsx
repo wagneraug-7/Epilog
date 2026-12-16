@@ -14,7 +14,6 @@ export interface MediaCardProps {
   item: MediaItemWithProgress;
   width: number;
   onPress: () => void;
-  /** Exibe um selo discreto com a nota pessoal sobre o pôster. */
   showRating?: boolean;
 }
 

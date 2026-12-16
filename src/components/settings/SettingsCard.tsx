@@ -1,5 +1,6 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/ThemeProvider';
 import { AppText } from '@/components/ui/AppText';
@@ -11,17 +12,23 @@ export interface InlineMessage {
   text: string;
 }
 
-/** Cartão padrão das configurações: título, descrição e corpo. */
 export function SettingsCard({
   title,
   description,
   children,
+  collapsible = false,
+  defaultExpanded = true,
 }: {
   title: string;
   description: string;
   children: React.ReactNode;
+  collapsible?: boolean;
+  defaultExpanded?: boolean;
 }) {
   const theme = useTheme();
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const showBody = !collapsible || expanded;
+
   return (
     <View
       style={[
@@ -29,18 +36,37 @@ export function SettingsCard({
         { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
       ]}
     >
-      <View style={styles.cardHeader}>
-        <AppText variant="subtitle">{title}</AppText>
+      <Pressable
+        onPress={collapsible ? () => setExpanded((value) => !value) : undefined}
+        disabled={!collapsible}
+        accessibilityRole={collapsible ? 'button' : undefined}
+        accessibilityState={collapsible ? { expanded } : undefined}
+        accessibilityLabel={
+          collapsible
+            ? `${title}. ${expanded ? 'Recolher seção' : 'Expandir seção'}`
+            : undefined
+        }
+        style={styles.cardHeader}
+      >
+        <View style={styles.headerRow}>
+          <AppText variant="subtitle">{title}</AppText>
+          {collapsible ? (
+            <Ionicons
+              name={expanded ? 'chevron-up' : 'chevron-down'}
+              size={18}
+              color={theme.colors.textMuted}
+            />
+          ) : null}
+        </View>
         <AppText variant="caption" color={theme.colors.textMuted}>
           {description}
         </AppText>
-      </View>
-      <View style={styles.cardBody}>{children}</View>
+      </Pressable>
+      {showBody ? <View style={styles.cardBody}>{children}</View> : null}
     </View>
   );
 }
 
-/** Feedback inline (sucesso/erro/informação) usado pelas seções de ajustes. */
 export function InlineMessageView({ message }: { message: InlineMessage | null }) {
   const theme = useTheme();
   if (!message) return null;
@@ -68,7 +94,6 @@ export function InlineMessageView({ message }: { message: InlineMessage | null }
   );
 }
 
-/** Pílula de contagem usada no resumo da biblioteca. */
 export function CountPill({ label, value }: { label: string; value: number }) {
   const theme = useTheme();
   return (
@@ -83,7 +108,6 @@ export function CountPill({ label, value }: { label: string; value: number }) {
   );
 }
 
-/** Layouts compartilhados entre as seções (sem dependência de tema). */
 export const settingsStyles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
@@ -123,6 +147,12 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     gap: 4,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   cardBody: {
     gap: 12,

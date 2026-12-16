@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "com.epilog.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "backgroundColor": "#0B0D10",

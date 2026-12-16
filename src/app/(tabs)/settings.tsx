@@ -24,15 +24,15 @@ export default function SettingsScreen() {
       <TabScreenHeader
         eyebrow="Preferências"
         title="Configurações"
-        subtitle="Aparência, TMDB, IMDb, atualizações, cache e seus backups"
+        subtitle="Aparência, notas do IMDb, atualizações, cache e seus backups"
       />
 
       <AppearanceSettingsSection />
-      <TmdbSettingsSection />
       <ImdbSettingsSection />
       <UpdatesSettingsSection version={APP_VERSION} />
       <BackupSettingsSection version={APP_VERSION} />
       <StorageSettingsSection />
+      <TmdbSettingsSection />
 
       <SettingsCard
         title="Sobre o Epilog"
@@ -56,7 +56,7 @@ export default function SettingsScreen() {
         </AppText>
         <View style={[settingsStyles.credits, { borderTopColor: theme.colors.border }]}>
           <AppText variant="caption" color={theme.colors.textMuted}>
-            Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB.
+            Este produto utiliza a API do TMDB, mas não é endossado ou certificado pelo TMDB.
           </AppText>
           <AppText
             variant="caption"

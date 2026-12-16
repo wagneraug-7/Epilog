@@ -110,12 +110,10 @@ export default function SeriesDetailScreen() {
   );
   const episodes = useMemo(() => data?.episodes ?? [], [data]);
   const seasons = useMemo(() => data?.seasons ?? [], [data]);
-  /** Temporadas regulares (>= 1); a temporada 0 (especiais) não conta como oficial. */
   const regularSeasons = useMemo(
     () => seasons.filter((season) => season.seasonNumber > 0),
     [seasons]
   );
-  /** Exibição: regulares em ordem crescente e, ao final, a Temporada 0 (Especiais). */
   const orderedSeasons = useMemo(
     () => [
       ...regularSeasons,
@@ -128,7 +126,6 @@ export default function SeriesDetailScreen() {
     [seasons]
   );
 
-  // Busca os provedores sob demanda para séries antigas que ainda não têm cache.
   useEffect(() => {
     if (!item || item.mediaType !== 'series') return;
     if (item.watchProviders !== null || !item.tmdbId) return;
@@ -153,7 +150,6 @@ export default function SeriesDetailScreen() {
         if (cancelled) return;
         refresh();
       } catch {
-        // Silencioso: provedores são informação opcional.
       } finally {
         if (!cancelled) setProvidersLoading(false);
       }
@@ -164,8 +160,6 @@ export default function SeriesDetailScreen() {
     };
   }, [client, db, item, refresh]);
 
-  // Preenche o IMDb silenciosamente quando a série ainda não tem nota.
-  // A chave evita repetir a tentativa quando o mesmo item é recarregado.
   useEffect(() => {
     if (!item || item.mediaType !== 'series') return;
     if (item.imdbRating !== null) return;
@@ -184,7 +178,6 @@ export default function SeriesDetailScreen() {
           bumpLibraryVersion();
         }
       } catch {
-        // Silencioso: nota do IMDb é informação opcional e pode falhar offline.
       }
     })();
 

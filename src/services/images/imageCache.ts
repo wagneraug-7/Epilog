@@ -1,22 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-/**
- * Cache persistente de imagens do TMDB em disco.
- *
- * Todas as imagens ficam em `Paths.cache/epilog-images/`, dentro do diretório
- * de cache do app (pode ser limpo pelo sistema operacional sob pressão de
- * armazenamento — o download é refeito na próxima exibição).
- *
- * Regras principais:
- * - O nome do arquivo deriva de um hash estável da URL remota + extensão.
- * - Downloads simultâneos da mesma URL são deduplicados (`inFlight`).
- * - Arquivos parciais são removidos em caso de falha; o erro é propagado para
- *   a UI decidir exibir o fallback visual.
- */
-
 const CACHE_DIRECTORY_NAME = 'epilog-images';
 
-/** Downloads/promessas em andamento, por URL remota. */
 const inFlight = new Map<string, Promise<string>>();
 
 export interface ImageCacheStats {
@@ -28,7 +13,6 @@ function cacheDirectory(): Directory {
   return new Directory(Paths.cache, CACHE_DIRECTORY_NAME);
 }
 
-/** Garante que o diretório de cache exista e devolve a referência. */
 export function ensureImageCacheDirectory(): Directory {
   const directory = cacheDirectory();
   if (!directory.exists) {
@@ -37,15 +21,10 @@ export function ensureImageCacheDirectory(): Directory {
   return directory;
 }
 
-/** `true` para URLs remotas que devem passar pelo cache local. */
 export function isRemoteImageUrl(uri: string): boolean {
   return /^https?:\/\//i.test(uri);
 }
 
-/**
- * Hash determinístico (dois acumuladores FNV-1a/Murmur) para gerar nomes de
- * arquivo estáveis e seguros sem dependências externas.
- */
 function stableHash(value: string): string {
   let first = 0x811c9dc5;
   let second = 0x01000193;
@@ -64,7 +43,6 @@ function stableHash(value: string): string {
   );
 }
 
-/** Extensão segura derivada da URL (padrão `.jpg`). */
 function extensionFor(url: string): string {
   const match = /\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(url);
   const extension = match?.[1]?.toLowerCase();
@@ -81,7 +59,6 @@ function extensionFor(url: string): string {
   }
 }
 
-/** Nome de arquivo determinístico para uma URL remota. */
 export function imageCacheFileName(remoteUrl: string): string {
   return `${stableHash(remoteUrl)}.${extensionFor(remoteUrl)}`;
 }
@@ -90,8 +67,6 @@ function safeDeleteFile(file: File): void {
   try {
     if (file.exists) file.delete();
   } catch {
-    // Arquivo parcial pode estar bloqueado pelo SO; ignoramos para não
-    // mascarar o erro original do download.
   }
 }
 
@@ -99,11 +74,9 @@ async function downloadToCache(remoteUrl: string): Promise<string> {
   const directory = ensureImageCacheDirectory();
   const file = new File(directory, imageCacheFileName(remoteUrl));
 
-  // Cache hit: só considera válido se o arquivo tem conteúdo.
   if (file.exists && file.size > 0) {
     return file.uri;
   }
-  // Arquivo vazio/corrompido de uma tentativa anterior: remove antes de baixar.
   safeDeleteFile(file);
 
   try {
@@ -121,13 +94,6 @@ async function downloadToCache(remoteUrl: string): Promise<string> {
   }
 }
 
-/**
- * Resolve a URI local de uma imagem remota, baixando-a na primeira exibição.
- *
- * - URLs não remotas (`file://`, `data:`, vazias) são devolvidas sem alteração.
- * - Chamadas concorrentes para a mesma URL compartilham a mesma promessa.
- * - Em caso de falha, o arquivo parcial é removido e a promessa rejeita.
- */
 export async function getCachedImageUri(remoteUrl: string): Promise<string> {
   if (!remoteUrl) {
     throw new Error('URL de imagem vazia.');
@@ -154,7 +120,6 @@ export async function getCachedImageUri(remoteUrl: string): Promise<string> {
   return tracked;
 }
 
-/** Quantidade de arquivos e espaço total ocupado pelo cache de imagens. */
 export async function getImageCacheStats(): Promise<ImageCacheStats> {
   try {
     const directory = cacheDirectory();
@@ -173,20 +138,16 @@ export async function getImageCacheStats(): Promise<ImageCacheStats> {
 
     return { fileCount, totalBytes };
   } catch {
-    // Sem acesso ao diretório (ex.: plataforma sem filesystem) reportamos vazio
-    // em vez de quebrar a tela de configurações.
     return { fileCount: 0, totalBytes: 0 };
   }
 }
 
-/** Apaga todos os arquivos do cache e recria o diretório limpo. */
 export async function clearImageCache(): Promise<void> {
   const directory = cacheDirectory();
   if (directory.exists) {
     try {
       directory.delete();
     } catch {
-      // Mesmo se algum arquivo estiver bloqueado, tentamos recriar abaixo.
     }
   }
   if (!directory.exists) {

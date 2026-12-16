@@ -11,7 +11,6 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 
 export interface SeasonListItemProps {
   season: SeasonWithProgress;
-  /** Séries manuais podem editar temporadas; séries TMDB não. */
   isManual: boolean;
   busy: boolean;
   onOpen: () => void;
@@ -19,7 +18,6 @@ export interface SeasonListItemProps {
   onEdit: () => void;
 }
 
-/** Card de temporada com progresso, ação rápida e edição para séries manuais. */
 export function SeasonListItem({
   season,
   isManual,

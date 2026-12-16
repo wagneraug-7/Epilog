@@ -10,7 +10,6 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 export interface WatchProvidersSectionProps {
   providers: WatchProviders | null | undefined;
-  /** `true` enquanto a consulta sob demanda ao TMDB está em andamento. */
   loading?: boolean;
 }
 
@@ -50,12 +49,6 @@ function ProviderChip({ provider }: { provider: WatchProvider }) {
   );
 }
 
-/**
- * Seção "Onde assistir" com os provedores do TMDB para a região `BR`.
- *
- * Exibe streaming, aluguel e compra em linhas separadas. Quando o TMDB não
- * cadastrou nenhum provedor no Brasil, mostra uma mensagem única e discreta.
- */
 export function WatchProvidersSection({ providers, loading = false }: WatchProvidersSectionProps) {
   const theme = useTheme();
 

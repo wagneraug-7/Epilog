@@ -32,13 +32,6 @@ function emptyStatusCounts(): LibraryStatusCounts {
   }, {} as LibraryStatusCounts);
 }
 
-/**
- * Agrega estatísticas reais da biblioteca e do histórico de visualizações.
- *
- * O tempo assistido considera cada evento de `watch_history` (incluindo
- * rewatches). Filmes usam `media_items.runtime`; episódios usam o runtime
- * próprio e, quando ausente, a duração média da série.
- */
 export async function getLibraryStats(db: SqlExecutor): Promise<LibraryStats> {
   const [totals, completedMovies, watchedEpisodes, watchTotals, statusRows] =
     await Promise.all([

@@ -1,9 +1,3 @@
-/**
- * Formata bytes em B, KB ou MB com vírgula decimal (pt-BR).
- *
- * Valores inválidos/negativos viram `0 B`. Sem casas decimais supérfluas:
- * `1024` → `1 KB`, `1536` → `1,5 KB`, `1048576` → `1 MB`.
- */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${Math.round(bytes)} B`;

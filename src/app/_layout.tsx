@@ -14,7 +14,6 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <DatabaseProvider>
-        {/* O tema precisa envolver o gate: carregamento e erro usam componentes temáticos. */}
         <ThemeProvider>
           <DatabaseGate />
         </ThemeProvider>
@@ -75,7 +74,6 @@ function ThemedApp() {
       >
         <Stack.Screen name="leaderboard" options={{ title: 'Ranking' }} />
         <Stack.Screen name="reviews" options={{ title: 'Resenhas' }} />
-        {/* Telas de detalhe mantêm o topo limpo: o título da obra aparece no corpo. */}
         <Stack.Screen name="movie/[id]" options={{ title: '' }} />
         <Stack.Screen name="series/[id]" options={{ title: '' }} />
         <Stack.Screen name="series/[id]/season/[seasonId]" options={{ title: '' }} />

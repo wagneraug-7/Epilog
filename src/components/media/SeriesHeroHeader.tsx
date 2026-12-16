@@ -30,11 +30,9 @@ export interface SeriesHeroHeaderProps {
   busy: boolean;
   onChangeStatus: () => void;
   onOpenRating: () => void;
-  /** Exibido apenas quando há nota ou resenha para compartilhar. */
   onShare?: () => void;
 }
 
-/** Bloco de identidade da série: pôster, títulos, status e avaliação pessoal. */
 export function SeriesHeroHeader({
   item,
   episodeAverageRating,
@@ -114,7 +112,6 @@ export function SeriesHeroHeader({
 }
 
 export interface MediaHeaderActionsProps {
-  /** Exibe o botão de atualizar quando o título veio do TMDB. */
   canRefreshTmdb: boolean;
   refreshing: boolean;
   onRefreshTmdb: () => void;
@@ -123,10 +120,6 @@ export interface MediaHeaderActionsProps {
   deleteLabel?: string;
 }
 
-/**
- * Ações de cabeçalho do `DetailScreen`: atualizar metadados (TMDB + IMDb) e
- * remover da biblioteca. Compartilhado entre filmes e séries.
- */
 export function MediaHeaderActions({
   canRefreshTmdb,
   refreshing,

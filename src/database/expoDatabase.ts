@@ -41,11 +41,6 @@ class ExpoSqliteExecutor implements SqlExecutor {
 
 let instance: Promise<SqlExecutor> | null = null;
 
-/**
- * Abre o banco do aplicativo uma única vez por sessão e aplica as migrações.
- * WAL melhora leitura/escrita concorrente; foreign_keys garante integridade
- * referencial em cascata (remover um título remove temporadas e episódios).
- */
 export async function openAppDatabase(): Promise<SqlExecutor> {
   if (!instance) {
     instance = (async () => {

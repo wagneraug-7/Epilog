@@ -21,7 +21,6 @@ interface RowMetrics {
   compact: boolean;
 }
 
-/** Espaçamento diminui conforme o Top cresce, para caber até 10 posições. */
 function rowMetrics(count: number): RowMetrics {
   if (count <= 3) {
     return {
@@ -50,12 +49,6 @@ function rowMetrics(count: number): RowMetrics {
   };
 }
 
-/**
- * Card de ranking compartilhável, com 3 a 10 posições.
- *
- * A lista é compactada automaticamente: quanto maior o Top, menores o
- * espaçamento e as miniaturas dos pôsteres.
- */
 export function ShareRankingCard({
   categoryLabel,
   entries,

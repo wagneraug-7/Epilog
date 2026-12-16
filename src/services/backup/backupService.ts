@@ -202,10 +202,6 @@ function toGeneratedSeason(season: BackupSeason): GeneratedSeason {
   };
 }
 
-/**
- * Insere uma visualização apenas se ainda não existir uma idêntica para o
- * mesmo filme/episódio. Torna a importação idempotente mesmo com rewatches.
- */
 async function insertWatchEntryIfMissing(
   db: SqlExecutor,
   mediaItemId: number,
@@ -228,14 +224,6 @@ async function insertWatchEntryIfMissing(
   );
 }
 
-/**
- * Restaura o histórico depois que o título e seus episódios já estão no banco.
- *
- * - Backup v3: usa as entradas de `watchHistory`, sem duplicar datas já
- *   existentes para o mesmo filme/episódio.
- * - Backup v1/v2: gera a visualização inicial a partir de `watchedAt`
- *   (episódios assistidos) ou `completedAt` (filme concluído).
- */
 async function restoreWatchHistoryForMedia(
   db: SqlExecutor,
   mediaItemId: number,
@@ -471,8 +459,6 @@ async function mergeBackupItem(
         continue;
       }
 
-      // Nunca desmarca um episódio. Dados pessoais locais já preenchidos
-      // prevalecem: o backup só completa campos que estão vazios no aparelho.
       const assignments: string[] = [];
       const params: (string | number | null)[] = [];
 
@@ -527,14 +513,6 @@ async function mergeBackupItem(
   return { restoredEpisodes, restoredSeasons };
 }
 
-/**
- * Importa um backup validado em uma única transação.
- *
- * - Títulos inexistentes são criados preservando datas e histórico.
- * - Títulos existentes são enriquecidos e têm episódios assistidos restaurados,
- *   sem nunca desmarcar episódios ou sobrescrever o status atual do usuário.
- * - Qualquer erro durante a importação desfaz tudo (rollback).
- */
 export async function importBackup(
   db: SqlExecutor,
   backup: BackupFile

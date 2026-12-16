@@ -1,10 +1,3 @@
-/**
- * Paleta fixa dos cards compartilháveis.
- *
- * Os cards usam sempre a identidade escura do Epilog (Obsidiana + Violeta),
- * independentemente do tema claro/escuro escolhido no aplicativo, para que a
- * imagem exportada tenha uma assinatura visual consistente.
- */
 export const SHARE_COLORS = {
   background: '#0B0D10',
   card: '#14171D',

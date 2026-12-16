@@ -17,12 +17,6 @@ export interface ExternalRecommendationSectionProps {
   onPressItem: (item: TmdbSearchItem) => void;
 }
 
-/**
- * Prateleira horizontal de títulos do TMDB que ainda não estão na biblioteca.
- *
- * Tocar em um cartão abre a prévia do título para o usuário decidir se quer
- * salvar.
- */
 export function ExternalRecommendationSection({
   title,
   subtitle,

@@ -14,7 +14,6 @@ export interface MediaShelfSectionProps {
   onPressItem: (item: MediaItemWithProgress) => void;
 }
 
-/** Prateleira horizontal reutilizável no estilo Netflix. */
 export function MediaShelfSection({
   title,
   subtitle,

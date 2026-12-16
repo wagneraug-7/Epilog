@@ -80,10 +80,6 @@ function readInt(
   return value;
 }
 
-/**
- * Backups anteriores à v4 guardavam notas de episódios na escala 0,5–5,0.
- * A partir da v4 a escala unificada é 0,1–10,0.
- */
 function normalizeLegacyEpisodeRating(
   rating: number | null,
   version: number
@@ -248,10 +244,6 @@ function validateMedia(
   };
 }
 
-/**
- * Valida e normaliza um backup antes de qualquer escrita no banco.
- * Rejeita formatos desconhecidos e versões futuras.
- */
 export function validateBackup(value: unknown): BackupFile {
   if (!isRecord(value)) fail('backup', 'O arquivo não contém um objeto de backup.');
 

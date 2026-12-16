@@ -28,7 +28,6 @@ export function toIsoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Converte uma data digitada (DD/MM/AAAA) em timestamp ISO ao meio-dia local. */
 export function parseBrDateToIso(value: string): string | null {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
   if (!match) return null;
@@ -51,20 +50,17 @@ export function isValidDateInput(value: string): boolean {
   return parseBrDateToIso(value) !== null;
 }
 
-/** Converte DD/MM/AAAA em uma data de calendário YYYY-MM-DD (formato do TMDB). */
 export function parseBrDateToIsoDate(value: string): string | null {
   const iso = parseBrDateToIso(value);
   if (!iso) return null;
   return toIsoDate(new Date(iso));
 }
 
-/** Formata uma data armazenada para o campo de digitação DD/MM/AAAA. */
 export function formatBrDateInput(value: string | null | undefined): string {
   const date = parseDate(value);
   if (!date) return '';
   return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
 }
-
 
 function parseDate(value: string | null | undefined): Date | null {
   if (!value) return null;

@@ -14,11 +14,8 @@ export type LibrarySortOption =
 
 export interface LibrarySortOptionMeta {
   value: LibrarySortOption;
-  /** Rótulo completo exibido no seletor de ordenação. */
   label: string;
-  /** Rótulo compacto usado no botão acima da lista. */
   shortLabel: string;
-  /** Descrição curta em pt-BR. */
   description: string;
 }
 
@@ -79,7 +76,6 @@ export const LIBRARY_SORT_OPTIONS: LibrarySortOptionMeta[] = [
   },
 ];
 
-/** Ordem canônica de agrupamento por status na Biblioteca. */
 const STATUS_GROUP_ORDER: LibraryStatus[] = [
   'WATCHING',
   'PLANNED',
@@ -126,10 +122,6 @@ function compareRatingDesc(
   return b.userRating - a.userRating;
 }
 
-/**
- * Progresso exibido na ordenação: séries usam episódios regulares assistidos;
- * filmes concluídos valem 100% e os demais 0%.
- */
 export function getLibraryProgress(item: MediaItemWithProgress): number {
   if (item.mediaType === 'series') {
     if (item.episodeCount <= 0) return 0;
@@ -141,7 +133,6 @@ export function getLibraryProgress(item: MediaItemWithProgress): number {
   return item.status === 'COMPLETED' ? 100 : 0;
 }
 
-/** Retorna uma nova lista ordenada, sem mutar a entrada. */
 export function sortLibraryItems(
   items: readonly MediaItemWithProgress[],
   sortBy: LibrarySortOption
@@ -215,11 +206,6 @@ export interface LibraryStatusSection {
   count: number;
 }
 
-/**
- * Agrupa por status na ordem WATCHING → PLANNED → PAUSED → COMPLETED →
- * DROPPED, descartando seções vazias. A ordem interna dos itens é preservada
- * (use `sortLibraryItems(items, 'status')` antes para ordenar por atividade).
- */
 export function groupLibraryItemsByStatus(
   items: readonly MediaItemWithProgress[]
 ): LibraryStatusSection[] {

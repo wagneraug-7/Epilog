@@ -13,16 +13,13 @@ export function toErrorMessage(error: unknown): string {
 interface AsyncState<T> {
   data: T | null;
   error: string | null;
-  /** Dependências da requisição cujo resultado já foi aplicado. */
   resolvedDeps: readonly unknown[] | null;
-  /** Índice do refresh manual já aplicado (para separar pull-to-refresh). */
   resolvedRefreshIndex: number;
 }
 
 export interface AsyncDataResult<T> {
   data: T | null;
   loading: boolean;
-  /** Pull-to-refresh manual em andamento (não inclui revalidações da biblioteca). */
   refreshing: boolean;
   error: string | null;
   refresh: () => void;
@@ -34,14 +31,6 @@ function sameDeps(a: readonly unknown[] | null, b: readonly unknown[]): boolean 
   return a.every((value, index) => Object.is(value, b[index]));
 }
 
-/**
- * Carrega dados assíncronos e recarrega automaticamente quando a biblioteca
- * muda (marcar episódio, alterar status, importar backup etc.).
- *
- * O estado "carregando" é derivado da comparação entre as dependências atuais
- * e as dependências da última resposta aplicada, evitando atualizações de
- * estado síncronas dentro do efeito.
- */
 export function useAsyncData<T>(
   loader: () => Promise<T>,
   deps: readonly unknown[],
@@ -70,19 +59,31 @@ export function useAsyncData<T>(
     loaderRef.current = loader;
   });
 
+  const appliedDepsRef = useRef<readonly unknown[] | null>(null);
+  const requestIdRef = useRef(0);
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      appliedDepsRef.current = null;
+      requestIdRef.current += 1;
+      return;
+    }
+
     const effectDeps = [...deps, libraryVersion, refreshIndex, enabled, trackLibrary];
-    let active = true;
+    if (appliedDepsRef.current && sameDeps(appliedDepsRef.current, effectDeps)) return;
+    appliedDepsRef.current = effectDeps;
+
+    requestIdRef.current += 1;
+    const requestId = requestIdRef.current;
 
     loaderRef
       .current()
       .then((data) => {
-        if (!active) return;
+        if (requestIdRef.current !== requestId) return;
         setState({ data, error: null, resolvedDeps: effectDeps, resolvedRefreshIndex: refreshIndex });
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (requestIdRef.current !== requestId) return;
         setState((previous) => ({
           data: previous.data,
           error: toErrorMessage(error),
@@ -90,12 +91,7 @@ export function useAsyncData<T>(
           resolvedRefreshIndex: refreshIndex,
         }));
       });
-
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, libraryVersion, refreshIndex, enabled, trackLibrary]);
+  });
 
   const refresh = useCallback(() => {
     setRefreshIndex((value) => value + 1);

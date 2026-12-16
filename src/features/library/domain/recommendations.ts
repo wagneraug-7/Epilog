@@ -1,6 +1,5 @@
 import type { MediaItemWithProgress } from '@/types/models';
 
-/** Sugestão principal exibida no topo da Home. */
 export interface HeroRecommendation {
   item: MediaItemWithProgress;
   reason: string;
@@ -8,7 +7,6 @@ export interface HeroRecommendation {
   kind: 'final-stretch' | 'genre-match' | 'continue-watching' | 'planned';
 }
 
-/** Prateleira horizontal gerada a partir da biblioteca local. */
 export interface SmartShelf {
   key: string;
   title: string;
@@ -57,10 +55,6 @@ interface GenreWeight {
   count: number;
 }
 
-/**
- * Gêneros predominantes entre um conjunto de títulos, ordenados por
- * frequência e, em caso de empate, alfabeticamente.
- */
 function collectFavoriteGenres(
   items: readonly MediaItemWithProgress[],
   predicate: (item: MediaItemWithProgress) => boolean
@@ -88,10 +82,6 @@ function collectFavoriteGenres(
   });
 }
 
-/**
- * Escolhe a sugestão principal da Home de forma determinística:
- * reta final → afinidade de gênero → retomada → fila de planejados.
- */
 export function pickHeroRecommendation(
   items: readonly MediaItemWithProgress[]
 ): HeroRecommendation | null {
@@ -166,10 +156,6 @@ export function pickHeroRecommendation(
   return null;
 }
 
-/**
- * Monta as prateleiras inteligentes da Home. Prateleiras sem itens nunca são
- * retornadas, então a tela pode renderizar a lista diretamente.
- */
 export function buildSmartShelves(
   items: readonly MediaItemWithProgress[]
 ): SmartShelf[] {

@@ -9,22 +9,13 @@ import { Badge } from '@/components/ui/StatusBadge';
 import { EpisodeStill } from '@/components/ui/EpisodeStill';
 import { ImdbRatingBadge } from './ImdbRatingBadge';
 
-/** Limite de caracteres para exibir o botão "Ler mais" na sinopse. */
 const OVERVIEW_LIMIT = 170;
 
 export interface PreviewEpisodeCardProps {
   episode: TmdbSeasonEpisode;
-  /** Nota IMDb do episódio, quando disponível. */
   imdbRating?: number | null;
 }
 
-/**
- * Episódio de uma temporada do TMDB em modo somente leitura.
- *
- * Usado na prévia de séries que ainda não estão na biblioteca: mostra número,
- * still 16:9, título, data, duração e sinopse expansível, sem checkboxes de
- * progresso.
- */
 export function PreviewEpisodeCard({ episode, imdbRating }: PreviewEpisodeCardProps) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);

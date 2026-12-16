@@ -1,10 +1,3 @@
-/**
- * Abstração mínima de acesso a SQLite.
- *
- * O aplicativo usa o expo-sqlite em produção e o módulo nativo `node:sqlite`
- * nos testes automatizados. Manter esta interface pequena permite testar as
- * migrações, consultas e transações reais sem depender de um dispositivo.
- */
 export type SqlBindValue = string | number | null;
 
 export interface SqlRunResult {

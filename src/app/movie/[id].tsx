@@ -71,7 +71,6 @@ export default function MovieDetailScreen() {
   const [providersLoading, setProvidersLoading] = useState(false);
   const autoImdbRef = useRef<string | null>(null);
 
-  // Busca os provedores sob demanda para filmes antigos que ainda não têm cache.
   useEffect(() => {
     if (!movie || movie.mediaType !== 'movie') return;
     if (movie.watchProviders !== null || !movie.tmdbId) return;
@@ -96,7 +95,6 @@ export default function MovieDetailScreen() {
         if (cancelled) return;
         refresh();
       } catch {
-        // Silencioso: provedores são informação opcional.
       } finally {
         if (!cancelled) setProvidersLoading(false);
       }
@@ -107,8 +105,6 @@ export default function MovieDetailScreen() {
     };
   }, [client, db, movie, refresh]);
 
-  // Preenche o IMDb silenciosamente quando o filme ainda não tem nota.
-  // A chave evita repetir a tentativa quando o mesmo item é recarregado.
   useEffect(() => {
     if (!movie || movie.mediaType !== 'movie') return;
     if (movie.imdbRating !== null) return;
@@ -126,7 +122,6 @@ export default function MovieDetailScreen() {
           bumpLibraryVersion();
         }
       } catch {
-        // Silencioso: nota do IMDb é informação opcional e pode falhar offline.
       }
     })();
 
@@ -135,10 +130,6 @@ export default function MovieDetailScreen() {
     };
   }, [client, db, movie]);
 
-  /**
-   * Atualiza o filme no TMDB (detalhes + `external_ids` + `watch/providers`)
-   * e completa a nota do IMDb pela cadeia Cinemeta → JSON-LD → imdbapi.dev.
-   */
   const refreshFromTmdb = async () => {
     if (!movie?.tmdbId) return;
     setRefreshingMetadata(true);

@@ -3,9 +3,9 @@ import { View } from 'react-native';
 
 import { useDatabaseExecutor } from '@/database/DatabaseProvider';
 import { listMediaMissingImdbRating } from '@/database/repositories/mediaRepository';
-import { getSetting, SETTINGS_KEYS } from '@/database/repositories/settingsRepository';
 import { refreshMediaImdb } from '@/services/imdb/refresh';
-import { envTmdbApiKey, useTmdbClient } from '@/services/tmdb/useTmdbClient';
+import { useTmdbClient } from '@/services/tmdb/useTmdbClient';
+import { runImdbBatchSync } from '@/features/settings/imdbBatchSync';
 import { toErrorMessage, useAsyncData } from '@/hooks/useAsyncData';
 import { bumpLibraryVersion } from '@/state/libraryEvents';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -18,14 +18,6 @@ import {
   type InlineMessage,
 } from './SettingsCard';
 
-/**
- * Sincronização em lote das notas do IMDb faltantes.
- *
- * Usa exatamente a mesma função do preenchimento automático das telas de
- * detalhe (`refreshMediaImdb`), garantindo que filmes e séries sigam o mesmo
- * fluxo: TMDB → `external_ids` → nota IMDb (Cinemeta → JSON-LD → imdbapi.dev)
- * → SQLite (com backfill dos episódios nas séries).
- */
 export function ImdbSettingsSection() {
   const db = useDatabaseExecutor();
   const client = useTmdbClient();
@@ -49,80 +41,52 @@ export function ImdbSettingsSection() {
     }
 
     setMessage(null);
-
-    // Lê a chave na hora do toque para refletir uma configuração recém-salva.
-    let hasTmdbKey = Boolean(envTmdbApiKey);
-    if (!hasTmdbKey) {
-      try {
-        hasTmdbKey = Boolean((await getSetting(db, SETTINGS_KEYS.tmdbApiKey))?.trim());
-      } catch {
-        hasTmdbKey = false;
-      }
-    }
-
-    // Títulos com `imdb_id` salvo não dependem do TMDB; os demais, sim.
-    const queue = hasTmdbKey ? missing : missing.filter((item) => item.imdbId !== null);
-    const waitingForKey = missing.length - queue.length;
-
-    if (queue.length === 0) {
-      setMessage({
-        tone: 'error',
-        text: 'Configure uma chave do TMDB para descobrir o identificador IMDb destes títulos. Títulos com IMDb salvo podem ser sincronizados sem chave.',
-      });
-      return;
-    }
-
     setBusy(true);
-    let updated = 0;
-    let withoutRating = 0;
 
     try {
-      for (let index = 0; index < queue.length; index += 1) {
-        setProgress({ done: index, total: queue.length });
-        const candidate = queue[index];
-        if (!candidate) continue;
-        try {
-          const result = await refreshMediaImdb({ db, client, item: candidate });
-          if (result.imdbRating !== null) updated += 1;
-          else withoutRating += 1;
-        } catch {
-          // Falha de rede/TMDB em um título não interrompe os demais.
-          withoutRating += 1;
-        }
-      }
+      const result = await runImdbBatchSync({
+        client,
+        items: missing,
+        refresh: (candidate) => refreshMediaImdb({ db, client, item: candidate }),
+        onProgress: (done, totalCount) => setProgress({ done, total: totalCount }),
+      });
 
-      setProgress({ done: queue.length, total: queue.length });
       bumpLibraryVersion();
 
-      if (updated > 0) {
+      if (result.updated > 0) {
         const skipped =
-          withoutRating > 0
-            ? ` ${withoutRating} ${
-                withoutRating === 1 ? 'título ficou' : 'títulos ficaram'
+          result.withoutRating > 0
+            ? ` ${result.withoutRating} ${
+                result.withoutRating === 1 ? 'título ficou' : 'títulos ficaram'
               } sem nota na fonte ou sem conexão.`
             : '';
-        const needingKey =
-          waitingForKey > 0
-            ? ` ${waitingForKey} ${
-                waitingForKey === 1 ? 'título precisa' : 'títulos precisam'
-              } de uma chave do TMDB para descobrir o IMDb.`
+        const waiting =
+          result.waitingForConnection > 0
+            ? ` ${result.waitingForConnection} ${
+                result.waitingForConnection === 1 ? 'título precisa' : 'títulos precisam'
+              } de conexão com o TMDB para descobrir o IMDb.`
             : '';
         setMessage({
           tone: 'success',
-          text: `Notas do IMDb atualizadas em ${updated} ${
-            updated === 1 ? 'título' : 'títulos'
-          }.${skipped}${needingKey}`,
+          text: `Notas do IMDb atualizadas em ${result.updated} ${
+            result.updated === 1 ? 'título' : 'títulos'
+          }.${skipped}${waiting}`,
+        });
+      } else if (result.waitingForConnection > 0 && result.withoutRating === 0) {
+        setMessage({
+          tone: 'error',
+          text: 'Ative a conexão com o TMDB para descobrir o identificador IMDb destes títulos. Títulos com IMDb salvo podem ser sincronizados sem conexão.',
         });
       } else {
-        const needingKey =
-          waitingForKey > 0
-            ? ` ${waitingForKey} ${
-                waitingForKey === 1 ? 'título precisa' : 'títulos precisam'
-              } de uma chave do TMDB.`
+        const waiting =
+          result.waitingForConnection > 0
+            ? ` ${result.waitingForConnection} ${
+                result.waitingForConnection === 1 ? 'título precisa' : 'títulos precisam'
+              } de conexão com o TMDB.`
             : '';
         setMessage({
           tone: 'info',
-          text: `Nenhuma nota nova foi encontrada. Os títulos podem estar sem nota na fonte ou sem conexão com a internet.${needingKey}`,
+          text: `Nenhuma nota nova foi encontrada. Os títulos podem estar sem nota na fonte ou sem conexão com a internet.${waiting}`,
         });
       }
     } catch (error) {

@@ -151,7 +151,6 @@ export default function LibraryScreen() {
   const [sortSaveError, setSortSaveError] = useState<string | null>(null);
   const sortTouchedRef = useRef(false);
 
-  // Carrega a preferência salva; falhas caem no padrão sem bloquear a tela.
   useEffect(() => {
     let active = true;
     void getLibrarySort(db)
@@ -159,14 +158,12 @@ export default function LibraryScreen() {
         if (active && !sortTouchedRef.current) setSortBy(stored);
       })
       .catch(() => {
-        // O padrão `recent_activity` continua válido se a leitura falhar.
       });
     return () => {
       active = false;
     };
   }, [db]);
 
-  // Ajusta os filtros quando a navegação chega com um parâmetro novo (?filter=...).
   if (params.filter !== lastFilterParam) {
     setLastFilterParam(params.filter);
     if (isTabKey(params.filter)) {

@@ -3,7 +3,6 @@ import { useSyncExternalStore } from 'react';
 let version = 0;
 const listeners = new Set<() => void>();
 
-/** Marca que a biblioteca mudou; telas abertas recarregam seus dados. */
 export function bumpLibraryVersion(): void {
   version += 1;
   for (const listener of listeners) listener();

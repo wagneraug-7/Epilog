@@ -130,7 +130,6 @@ describe('progresso de séries', () => {
     expect(progress.percent).toBe(100);
     expect(progress.isCaughtUp).toBe(true);
     expect(progress.nextEpisode).toBeNull();
-    // Especiais não aparecem na lista de temporadas do progresso oficial.
     expect(progress.seasons.map((season) => season.seasonNumber)).toEqual([1]);
     expect(isSeriesUpToDate('WATCHING', progress)).toBe(true);
     expect(suggestSeriesCompletion('Ended', progress)).toBe(true);

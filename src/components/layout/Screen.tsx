@@ -14,7 +14,6 @@ export interface ScreenProps {
   children: React.ReactNode;
   scroll?: boolean;
   safeTop?: boolean;
-  /** Sobrepõe o recuo superior (usado por telas com cabeçalho que já aplica a safe area). */
   topPadding?: number;
   padded?: boolean;
   refreshControl?: React.ReactElement<RefreshControlProps>;

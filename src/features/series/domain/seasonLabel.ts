@@ -3,12 +3,6 @@ export interface SeasonLabelInput {
   name: string | null;
 }
 
-/**
- * Rótulo de exibição de uma temporada.
- *
- * A Temporada 0 é sempre identificada de forma explícita ("Temporada 0 ·
- * Especiais", ou "Temporada 0 · <nome>" quando o TMDB traz um nome próprio).
- */
 export function seasonDisplayName(season: SeasonLabelInput): string {
   const name = season.name?.trim();
   if (season.seasonNumber !== 0) {

@@ -6,9 +6,7 @@ import { nowIso } from '@/utils/date';
 
 export interface AddWatchEntryInput {
   mediaItemId: number;
-  /** `null`/omitido para filmes; obrigatório para episódios. */
   episodeId?: number | null;
-  /** Data da visualização. Padrão: agora. */
   watchedAt?: string;
 }
 
@@ -42,11 +40,6 @@ async function getMediaState(
   );
 }
 
-/**
- * Sincroniza o estado do episódio a partir do histórico: `watched_at` passa a
- * ser a visualização mais recente e o episódio fica desmarcado quando não há
- * nenhuma entrada restante.
- */
 async function syncEpisodeFromHistory(
   db: SqlExecutor,
   episodeId: number
@@ -67,13 +60,6 @@ async function syncEpisodeFromHistory(
   }
 }
 
-/**
- * Sincroniza `media_items.last_watched_at` a partir do estado real:
- * episódios assistidos para séries e histórico para filmes.
- *
- * `syncCompletedAt` também atualiza `completed_at` de filmes concluídos (usado
- * ao editar a data de uma visualização existente).
- */
 async function syncMediaFromHistory(
   db: SqlExecutor,
   mediaItemId: number,
@@ -133,7 +119,6 @@ async function syncMediaFromHistory(
   }
 }
 
-/** Histórico de um título, do mais recente para o mais antigo. */
 export async function getMediaWatchHistory(
   db: SqlExecutor,
   mediaItemId: number
@@ -147,7 +132,6 @@ export async function getMediaWatchHistory(
   return rows.map(mapWatchHistoryRow);
 }
 
-/** Histórico de um episódio, do mais recente para o mais antigo. */
 export async function getEpisodeWatchHistory(
   db: SqlExecutor,
   episodeId: number
@@ -161,10 +145,6 @@ export async function getEpisodeWatchHistory(
   return rows.map(mapWatchHistoryRow);
 }
 
-/**
- * Contagem de visualizações de filmes (rewatches incluídos), agrupada por
- * título. Episódios ficam de fora porque usam `episode_id`.
- */
 export async function getMovieWatchCounts(
   db: SqlExecutor
 ): Promise<Map<number, number>> {
@@ -177,10 +157,6 @@ export async function getMovieWatchCounts(
   return new Map(rows.map((row) => [row.media_item_id, row.count]));
 }
 
-/**
- * Timeline global de visualizações (filmes e episódios), já com título,
- * temporada e episódio para exibição.
- */
 export async function getRecentWatchHistory(
   db: SqlExecutor,
   limit = 50
@@ -222,10 +198,6 @@ export async function getRecentWatchHistory(
   }));
 }
 
-/**
- * Registra uma visualização (primeira vez ou rewatch) e mantém o estado do
- * título/episódio coerente com o histórico.
- */
 export async function addWatchEntry(
   db: SqlExecutor,
   input: AddWatchEntryInput
@@ -265,8 +237,6 @@ export async function addWatchEntry(
       await syncMediaFromHistory(db, input.mediaItemId);
     } else {
       const timestamp = nowIso();
-      // `last_watched_at` acompanha a visualização mais recente, mesmo quando a
-      // nova entrada é retroativa. `completed_at` preserva a conclusão original.
       const row = await db.getFirstAsync<{ latest: string | null }>(
         'SELECT MAX(watched_at) AS latest FROM watch_history WHERE media_item_id = ?',
         [input.mediaItemId]
@@ -288,10 +258,6 @@ export async function addWatchEntry(
   });
 }
 
-/**
- * Altera a data de uma visualização existente e ressincroniza os campos
- * derivados (episódio e título) com a entrada mais recente restante.
- */
 export async function updateWatchEntryDate(
   db: SqlExecutor,
   entryId: number,
@@ -318,12 +284,6 @@ export async function updateWatchEntryDate(
   });
 }
 
-/**
- * Remove uma visualização. Se era a última de um episódio, o episódio volta a
- * ser "não assistido"; caso contrário, `watched_at` passa a ser o máximo
- * restante. Para filmes, `completed_at`/`last_watched_at` são ressincronizados e
- * o título deixa de ser "concluído" quando não resta nenhuma visualização.
- */
 export async function deleteWatchEntry(
   db: SqlExecutor,
   entryId: number
@@ -341,11 +301,8 @@ export async function deleteWatchEntry(
       await syncEpisodeFromHistory(db, entry.episode_id);
       await syncMediaFromHistory(db, entry.media_item_id);
     } else {
-      // Filmes: ao excluir a visualização mais recente, `completed_at` passa a
-      // refletir a entrada restante (ou fica vazio quando não há nenhuma).
       await syncMediaFromHistory(db, entry.media_item_id, { syncCompletedAt: true });
 
-      // Sem nenhuma visualização restante o filme deixa de ser "concluído".
       const remaining = await db.getFirstAsync<{ count: number }>(
         'SELECT COUNT(*) AS count FROM watch_history WHERE media_item_id = ?',
         [entry.media_item_id]
@@ -364,12 +321,6 @@ export async function deleteWatchEntry(
   });
 }
 
-/* -------------------------------------------------------------------------- *
- * Helpers transacionais usados pelos repositórios de séries e de filmes.
- * Nunca iniciam transações: devem ser chamados dentro de uma já existente.
- * -------------------------------------------------------------------------- */
-
-/** Insere uma nova visualização de episódio (rewatch incluído). */
 export async function appendEpisodeWatchEntryTx(
   db: SqlExecutor,
   episodeId: number,
@@ -392,7 +343,6 @@ export async function appendEpisodeWatchEntryTx(
   await syncEpisodeFromHistory(db, episodeId);
 }
 
-/** Insere uma visualização de filme (usado ao concluir o título). */
 export async function appendMovieWatchEntryTx(
   db: SqlExecutor,
   mediaItemId: number,
@@ -408,10 +358,6 @@ export async function appendMovieWatchEntryTx(
   );
 }
 
-/**
- * Cria entradas retroativas para episódios já assistidos que ainda não têm
- * histórico (dados legados, importações ou marcação em massa).
- */
 export async function ensureMediaEpisodeWatchHistoryTx(
   db: SqlExecutor,
   mediaItemId: number
@@ -434,7 +380,6 @@ export async function ensureMediaEpisodeWatchHistoryTx(
   );
 }
 
-/** Remove todo o histórico de um episódio (usado ao desmarcá-lo). */
 export async function clearEpisodeWatchHistoryTx(
   db: SqlExecutor,
   episodeId: number
@@ -442,7 +387,6 @@ export async function clearEpisodeWatchHistoryTx(
   await db.runAsync('DELETE FROM watch_history WHERE episode_id = ?', [episodeId]);
 }
 
-/** Remove o histórico de todos os episódios de uma temporada. */
 export async function clearSeasonWatchHistoryTx(
   db: SqlExecutor,
   seasonId: number
@@ -454,7 +398,6 @@ export async function clearSeasonWatchHistoryTx(
   );
 }
 
-/** Remove o histórico dos episódios anteriores ao alvo informado. */
 export async function clearPreviousEpisodesWatchHistoryTx(
   db: SqlExecutor,
   mediaItemId: number,

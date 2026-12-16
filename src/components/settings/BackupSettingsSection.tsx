@@ -43,7 +43,6 @@ function backupCount(items: BackupFile['items']): { titles: number; episodes: nu
   };
 }
 
-/** Seção de backup: exportação e importação/restauração do JSON v3. */
 export function BackupSettingsSection({ version = APP_VERSION }: { version?: string }) {
   const db = useDatabaseExecutor();
   const theme = useTheme();

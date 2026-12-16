@@ -85,7 +85,6 @@ export default function SeasonScreen() {
   const [confirmDeleteEpisode, setConfirmDeleteEpisode] = useState<number | null>(null);
   const [confirmMarkPrevious, setConfirmMarkPrevious] = useState<number | null>(null);
 
-  // Abre diretamente o episódio pedido pelo ranking até que o usuário o feche.
   const requestedEpisode =
     !requestedDismissed &&
     Number.isInteger(requestedEpisodeId) &&

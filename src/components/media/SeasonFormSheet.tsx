@@ -8,25 +8,19 @@ import { Input } from '@/components/ui/Input';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 
 export interface SeasonFormValues {
-  /** `null` deixa o repositório derivar o nome (Temporada N ou Especiais). */
   name: string | null;
-  /** Ausente = o repositório usa o próximo número regular disponível. */
   seasonNumber?: number;
 }
 
 export interface SeasonFormSheetProps {
   mode: 'add' | 'edit';
   initialName: string;
-  /** Número sugerido na criação (próximo regular). Ignorado na edição. */
   initialSeasonNumber?: number;
   busy: boolean;
-  /** Erro vindo do fluxo de persistência (ex.: temporada duplicada). */
   error: string | null;
   onSubmit: (values: SeasonFormValues) => void;
   onClose: () => void;
-  /** Chamado ao editar qualquer campo, para o pai limpar erros de persistência. */
   onInputChange?: () => void;
-  /** Presente apenas na edição: habilita "Excluir temporada". */
   onRequestDelete?: () => void;
 }
 
@@ -43,13 +37,6 @@ function parseSeasonNumber(input: string): { value?: number; error: string | nul
   return { value, error: null };
 }
 
-/**
- * Formulário de criação/edição de temporada manual.
- *
- * Na criação aceita `Número da temporada`, inclusive `0` para Especiais;
- * vazio significa "próximo número regular". O nome é opcional na criação e
- * obrigatório na edição.
- */
 export function SeasonFormSheet({
   mode,
   initialName,

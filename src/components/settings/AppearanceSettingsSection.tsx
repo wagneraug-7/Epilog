@@ -16,7 +16,6 @@ const THEME_OPTIONS: { label: string; value: ThemeMode }[] = [
   { label: 'Sistema', value: 'system' },
 ];
 
-/** Seção de aparência: escolha entre tema escuro, claro ou do sistema. */
 export function AppearanceSettingsSection() {
   const { mode, setMode } = useThemeController();
   const [message, setMessage] = useState<InlineMessage | null>(null);

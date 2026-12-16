@@ -5,11 +5,6 @@ import {
   imageCacheFileName,
 } from '@/services/images/imageCache';
 
-/**
- * Mock em memória do `expo-file-system` (API `File`/`Directory`/`Paths`).
- * Cobre apenas o que o cache de imagens usa, incluindo um download que
- * escreve bytes parciais antes de falhar (para testar a limpeza).
- */
 jest.mock('expo-file-system', () => {
   const store = new Map<string, { kind: 'dir' } | { kind: 'file'; bytes: Uint8Array }>();
   const downloadCalls: string[] = [];
@@ -138,7 +133,6 @@ jest.mock('expo-file-system', () => {
           : new File(destination, imageCacheFileNameFallback(url));
 
       if (failingDownloads.has(url)) {
-        // Simula um arquivo parcial gravado antes da falha de rede.
         target.write(new Uint8Array([1, 2, 3]));
         throw new Error('Falha de rede simulada');
       }
@@ -148,7 +142,6 @@ jest.mock('expo-file-system', () => {
     }
   }
 
-  // O mock não conhece o serviço real; usa a URL para o nome de destino.
   function imageCacheFileNameFallback(url: string): string {
     return `${url.replace(/[^a-z0-9]/gi, '').slice(-24)}.jpg`;
   }
@@ -219,7 +212,6 @@ describe('cache de imagens', () => {
 
     const cachedUri = await getCachedImageUri(POSTER_URL);
     expect(cachedUri).toBe(localUri);
-    // Cache hit não dispara um novo download.
     expect(fs.__downloadCalls).toEqual([POSTER_URL]);
   });
 
@@ -241,10 +233,8 @@ describe('cache de imagens', () => {
 
     await expect(getCachedImageUri(POSTER_URL)).rejects.toThrow(/não foi possível baixar/i);
 
-    // Nada parcial ficou no disco.
     expect(await getImageCacheStats()).toEqual({ fileCount: 0, totalBytes: 0 });
 
-    // A URL não fica "envenenada": após a rede voltar, o download funciona.
     fs.__failDownload(POSTER_URL, false);
     const localUri = await getCachedImageUri(POSTER_URL);
     expect(localUri).toContain(imageCacheFileName(POSTER_URL));
@@ -266,7 +256,6 @@ describe('cache de imagens', () => {
     await clearImageCache();
     expect(await getImageCacheStats()).toEqual({ fileCount: 0, totalBytes: 0 });
 
-    // O diretório continua utilizável depois da limpeza.
     await expect(getCachedImageUri(POSTER_URL)).resolves.toBe(poster);
     expect(await getImageCacheStats()).toEqual({ fileCount: 1, totalBytes: 1024 });
   });

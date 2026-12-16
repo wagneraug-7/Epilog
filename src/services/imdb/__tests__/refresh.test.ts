@@ -117,7 +117,6 @@ describe('refreshMediaImdb', () => {
     expect(saved?.imdbId).toBe('tt0133093');
     expect(saved?.imdbRating).toBe(8.7);
     expect(saved?.watchProviders?.region).toBe('BR');
-    // O preenchimento silencioso não marca os metadados como atualizados.
     expect(saved?.metadataUpdatedAt).toBeNull();
   });
 

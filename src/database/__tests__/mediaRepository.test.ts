@@ -242,25 +242,21 @@ describe('repositório de mídia', () => {
       [seriesId]
     );
 
-    // Especial pendente e regular pendente: o regular tem prioridade.
     let next = await getNextEpisodes(db);
     expect(next).toHaveLength(1);
     expect(next[0]).toMatchObject({
       mediaItemId: seriesId,
       seasonNumber: 1,
       episodeNumber: 1,
-      // Contagens oficiais ignoram especiais.
       watchedEpisodes: 0,
       totalEpisodes: 2,
     });
 
-    // Assiste a temporada regular inteira, mas não o especial.
     const regularEpisodes = await getSeasonEpisodes(db, regular!.id);
     for (const episode of regularEpisodes) {
       await setEpisodeWatched(db, episode.id, true);
     }
 
-    // A série fica "em dia": o especial não vira próximo episódio.
     expect(await getNextEpisodes(db)).toHaveLength(0);
 
     const specialEpisodes = await getSeasonEpisodes(db, specials!.id);

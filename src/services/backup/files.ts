@@ -28,10 +28,6 @@ function backupErrorMessage(error: unknown): string {
   return 'Não foi possível acessar o arquivo de backup.';
 }
 
-/**
- * Grava o backup no diretório de cache do aplicativo e devolve o arquivo criado.
- * O arquivo é temporário; o compartilhamento com o usuário é que o preserva.
- */
 export async function writeBackupFile(
   contents: string,
   date: Date = new Date()
@@ -64,15 +60,10 @@ export async function shareBackupFile(file: File): Promise<void> {
   });
 }
 
-/** Lê a URI com o `File` do expo-file-system (cópia em cache). */
 async function readFromFile(uri: string): Promise<string> {
   return new File(uri).text();
 }
 
-/**
- * Lê a URI com `fetch`, usado como plano B quando o SAF nega acesso direto
- * (`content://`) ou quando o `File` não consegue abrir o arquivo.
- */
 async function readFromFetch(uri: string): Promise<string> {
   const response = await fetch(uri);
   const contents = await response.text();
@@ -80,16 +71,10 @@ async function readFromFetch(uri: string): Promise<string> {
   return contents;
 }
 
-/**
- * Abre o seletor de arquivos e lê o conteúdo do backup escolhido.
- * Retorna `null` quando o usuário cancela a seleção.
- */
 export async function pickBackupFile(): Promise<PickedBackupFile | null> {
   let result: DocumentPicker.DocumentPickerResult;
   try {
     result = await DocumentPicker.getDocumentAsync({
-      // `*/*` evita que o Android esconda o backup por causa do MIME informado
-      // pelo provedor (às vezes `application/octet-stream` ou vazio).
       type: ['application/json', 'text/plain', '*/*'],
       copyToCacheDirectory: true,
       multiple: false,

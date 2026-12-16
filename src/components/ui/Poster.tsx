@@ -28,7 +28,6 @@ export function Poster({
 }: PosterProps) {
   const theme = useTheme();
   const remoteUri = tmdbPosterUrl(posterPath, size);
-  // Resolve a imagem pelo cache em disco (funciona offline após o 1º acesso).
   const { uri } = useCachedImage(remoteUri);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const showImage = Boolean(uri) && failedUri !== uri;

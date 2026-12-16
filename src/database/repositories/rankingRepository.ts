@@ -1,7 +1,6 @@
 import type { SqlExecutor } from '../executor';
 
 export interface EpisodeRankingEntry {
-  /** Posição no ranking, começando em 1. */
   rank: number;
   episodeId: number;
   mediaItemId: number;
@@ -11,9 +10,7 @@ export interface EpisodeRankingEntry {
   seasonNumber: number;
   episodeNumber: number;
   episodeName: string | null;
-  /** Nota pessoal do episódio, de 0.1 a 10.0. */
   rating: number;
-  /** Primeira visualização registrada; `null` quando nunca assistido. */
   firstWatchedAt: string | null;
 }
 
@@ -30,15 +27,6 @@ interface EpisodeRankingRow {
   first_watched_at: string | null;
 }
 
-/**
- * Ranking de episódios com nota pessoal.
- *
- * A ordenação é feita inteiramente no SQLite, na ordem exigida:
- * 1. nota do episódio (maior primeiro);
- * 2. nota geral da série (maior primeiro, sem nota no fim do empate);
- * 3. primeira visualização registrada (mais antiga primeiro, nulos no fim);
- * 4. nome da série, temporada e episódio (crescente).
- */
 export async function listEpisodeRanking(db: SqlExecutor): Promise<EpisodeRankingEntry[]> {
   const rows = await db.getAllAsync<EpisodeRankingRow>(
     `SELECT e.id AS episode_id,

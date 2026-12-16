@@ -1,6 +1,5 @@
 import type { MediaItemWithProgress } from '@/types/models';
 
-/** Notas/resenha considerada escrita apenas quando há texto não vazio. */
 export function writtenNotes(value: string | null | undefined): string | null {
   if (!value) return null;
   const trimmed = value.trim();
@@ -13,9 +12,7 @@ export function hasWrittenNotes(value: string | null | undefined): boolean {
 
 export interface SeriesReviewSummary {
   item: MediaItemWithProgress;
-  /** Resenha geral da série, já sem espaços nas pontas. */
   generalNotes: string | null;
-  /** Quantidade de episódios com anotação escrita. */
   commentedEpisodeCount: number;
 }
 
@@ -28,11 +25,6 @@ function byTitle(a: MediaItemWithProgress, b: MediaItemWithProgress): number {
   return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base', numeric: true });
 }
 
-/**
- * Filtra séries que têm resenha geral ou ao menos um episódio comentado.
- *
- * `counts` vem de `getCommentedEpisodeCounts`, indexado pelo id da série.
- */
 export function buildSeriesReviewSummaries(
   items: readonly MediaItemWithProgress[],
   counts: ReadonlyMap<number, number>
@@ -50,7 +42,6 @@ export function buildSeriesReviewSummaries(
     .sort((a, b) => byTitle(a.item, b.item));
 }
 
-/** Filtra filmes com anotação escrita e mantém apenas o texto normalizado. */
 export function buildMovieReviewSummaries(
   items: readonly MediaItemWithProgress[]
 ): MovieReviewSummary[] {
@@ -68,7 +59,6 @@ function episodeLabel(count: number): string {
   return count === 1 ? '1 episódio comentado' : `${count} episódios comentados`;
 }
 
-/** Texto exato do contador exibido no card da série. */
 export function seriesReviewCountLabel(summary: {
   generalNotes: string | null;
   commentedEpisodeCount: number;

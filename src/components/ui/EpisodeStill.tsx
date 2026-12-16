@@ -23,10 +23,6 @@ export interface EpisodeStillProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/**
- * Still horizontal (16:9) de um episódio, com fallback limpo quando a imagem
- * não existe ou falha ao carregar (offline, CDN indisponível etc.).
- */
 export function EpisodeStill({
   stillPath,
   size = 'w300',
@@ -37,7 +33,6 @@ export function EpisodeStill({
   const theme = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const remoteUri = tmdbStillUrl(stillPath, size);
-  // Resolve a imagem pelo cache em disco (funciona offline após o 1º acesso).
   const { uri, loading } = useCachedImage(remoteUri);
   const showImage = Boolean(uri) && failedUri !== uri;
 

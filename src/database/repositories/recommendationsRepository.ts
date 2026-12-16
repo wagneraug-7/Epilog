@@ -6,11 +6,9 @@ export type ExternalRecommendationMediaType = 'movie' | 'tv';
 
 export interface ExternalRecommendationCacheEntry<T> {
   payload: T;
-  /** Instante em que o cache foi gravado, em ISO 8601. */
   updatedAt: string;
 }
 
-/** Lê o cache offline de recomendações externas do TMDB. */
 export async function getExternalRecommendations<T>(
   db: SqlExecutor,
   mediaType: ExternalRecommendationMediaType,
@@ -20,10 +18,6 @@ export async function getExternalRecommendations<T>(
   return entry ? entry.payload : null;
 }
 
-/**
- * Lê o cache com o instante da última gravação, necessário para a validade
- * de 24 horas e para o fallback offline com dados vencidos.
- */
 export async function getExternalRecommendationsEntry<T>(
   db: SqlExecutor,
   mediaType: ExternalRecommendationMediaType,
@@ -45,7 +39,6 @@ export async function getExternalRecommendationsEntry<T>(
   }
 }
 
-/** Salva ou substitui o cache de recomendações de um título de origem. */
 export async function saveExternalRecommendations(
   db: SqlExecutor,
   mediaType: ExternalRecommendationMediaType,

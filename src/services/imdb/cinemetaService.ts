@@ -11,14 +11,12 @@ export interface FetchImdbRatingOptions {
   timeoutMs?: number;
 }
 
-/** Nota IMDb de um episódio, casada por temporada e número. */
 export interface ImdbEpisodeRating {
   seasonNumber: number;
   episodeNumber: number;
   rating: number;
 }
 
-/** Metadados IMDb de um título: nota geral e, em séries, notas por episódio. */
 export interface ImdbMetadata {
   rating: number | null;
   episodes: ImdbEpisodeRating[];
@@ -26,13 +24,6 @@ export interface ImdbMetadata {
 
 const EMPTY_METADATA: ImdbMetadata = { rating: null, episodes: [] };
 
-/**
- * Normaliza a nota IMDb devolvida por qualquer fonte.
- *
- * Aceita `número` ou `string`, arredonda para uma casa decimal e descarta
- * valores fora da faixa 0,1–10,0 ou não numéricos (como `"N/A"`). O valor `"0"`
- * usado pelo Cinemeta para episódios sem nota também é descartado.
- */
 export function normalizeImdbRating(value: unknown): number | null {
   const parsed =
     typeof value === 'number'
@@ -55,12 +46,6 @@ function toPositiveInt(value: unknown): number | null {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
-/**
- * Extrai as notas por episódio de `meta.videos` do Cinemeta.
- *
- * Cada vídeo pode trazer a nota em `rating` (texto) ou `imdbRating`; o número
- * do episódio aparece em `episode` ou, em alguns títulos, apenas em `number`.
- */
 export function parseImdbEpisodeRatings(value: unknown): ImdbEpisodeRating[] {
   if (!Array.isArray(value)) return [];
   const ratings = new Map<string, ImdbEpisodeRating>();
@@ -97,12 +82,6 @@ function isAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
 
-/**
- * Busca a nota (e as notas por episódio) no IMDb de sugestões.
- *
- * O endpoint público do IMDb nem sempre expõe a nota; quando não há um campo
- * numérico confiável, retorna `null` sem quebrar o fluxo.
- */
 async function fetchSuggestionRating(
   imdbId: string,
   fetchImpl: typeof fetch,
@@ -127,7 +106,6 @@ async function fetchSuggestionRating(
   }
 }
 
-/** Procura `ratingValue` em qualquer nível do JSON-LD (objeto ou lista). */
 function findJsonLdRating(value: unknown): number | null {
   if (Array.isArray(value)) {
     for (const entry of value) {
@@ -154,13 +132,6 @@ function findJsonLdRating(value: unknown): number | null {
   return null;
 }
 
-/**
- * Extrai a nota do bloco JSON-LD da página pública do IMDb.
- *
- * A página pode trazer `<script type="application/ld+json">` com
- * `aggregateRating.ratingValue`. Blocos inválidos são ignorados e, como último
- * recurso, um regex procura `ratingValue` no HTML inteiro.
- */
 export function parseJsonLdRating(html: string): number | null {
   if (!html) return null;
 
@@ -175,7 +146,6 @@ export function parseJsonLdRating(html: string): number | null {
       const rating = findJsonLdRating(parsed);
       if (rating !== null) return rating;
     } catch {
-      // Bloco JSON-LD inválido: tenta o próximo.
     }
   }
 
@@ -201,10 +171,6 @@ async function fetchJsonLdRating(
   }
 }
 
-/**
- * Lê a nota do `api.imdbapi.dev`, que devolve `rating.aggregateRating` (ou um
- * número em `rating`) para o título.
- */
 export function parseImdbApiDevRating(value: unknown): number | null {
   if (typeof value !== 'object' || value === null) return null;
   const record = value as Record<string, unknown>;
@@ -238,20 +204,6 @@ async function fetchImdbApiDevRating(
   }
 }
 
-/**
- * Busca os metadados IMDb de um título.
- *
- * A consulta é estritamente opcional: qualquer falha de rede, timeout ou
- * resposta inesperada retorna metadados vazios sem interromper importação ou
- * atualização de metadados. A ordem das fontes é:
- *
- * 1. Cinemeta (Stremio) — também entrega as notas por episódio;
- * 2. sugestões públicas do IMDb;
- * 3. JSON-LD de `imdb.com/title/{id}`;
- * 4. `api.imdbapi.dev`.
- *
- * A primeira fonte que trouxer uma nota válida encerra a busca.
- */
 export async function fetchImdbMetadata(
   imdbId: string | null | undefined,
   mediaType: MediaType,
@@ -267,7 +219,6 @@ export async function fetchImdbMetadata(
   let episodes: ImdbEpisodeRating[] = [];
 
   try {
-    // 1. Cinemeta: melhor fonte porque também traz as notas dos episódios.
     try {
       const response = await fetchImpl(
         `${CINEMETA_BASE_URL}/meta/${mediaType}/${id}.json`,
@@ -281,18 +232,14 @@ export async function fetchImdbMetadata(
         }
       }
     } catch {
-      // Falha do Cinemeta: continua para as alternativas.
     }
 
-    // 2. Sugestões públicas do IMDb.
     const suggestion = await fetchSuggestionRating(id, fetchImpl, controller.signal);
     if (suggestion !== null) return { rating: suggestion, episodes };
 
-    // 3. JSON-LD da página do título.
     const jsonLd = await fetchJsonLdRating(id, fetchImpl, controller.signal);
     if (jsonLd !== null) return { rating: jsonLd, episodes };
 
-    // 4. API pública imdbapi.dev.
     const apiDev = await fetchImdbApiDevRating(id, fetchImpl, controller.signal);
     return { rating: apiDev, episodes };
   } catch {
@@ -302,11 +249,6 @@ export async function fetchImdbMetadata(
   }
 }
 
-/**
- * Busca a nota IMDb de um título.
- *
- * Mantida como atalho para fluxos que só precisam da nota geral.
- */
 export async function fetchImdbRating(
   imdbId: string | null | undefined,
   mediaType: MediaType,

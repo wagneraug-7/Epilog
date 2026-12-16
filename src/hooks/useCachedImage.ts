@@ -3,11 +3,8 @@ import { useEffect, useState } from 'react';
 import { getCachedImageUri, isRemoteImageUrl } from '@/services/images/imageCache';
 
 export interface CachedImageState {
-  /** URI pronta para o `<Image>`: local quando em cache, remota caso contrário. */
   uri: string | null;
-  /** `true` enquanto o download/resolução está em andamento. */
   loading: boolean;
-  /** `true` quando o download falhou (ex.: offline sem cache prévio). */
   error: boolean;
 }
 
@@ -17,13 +14,6 @@ interface ResolvedImage {
   error: boolean;
 }
 
-/**
- * Resolve uma URI de imagem remota através do cache em disco.
- *
- * Imagens não remotas (`file://`, `data:` etc.) passam direto. O estado é
- * descartado quando o componente desmonta, evitando atualizações em componentes
- * desmontados (`isMounted` via flag `active`).
- */
 export function useCachedImage(remoteUri: string | null | undefined): CachedImageState {
   const [resolved, setResolved] = useState<ResolvedImage | null>(null);
 

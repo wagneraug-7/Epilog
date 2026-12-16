@@ -1,6 +1,6 @@
 # Formato de backup do Epilog
 
-O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para ser legível, versionado e seguro para importar.
+O Epilog exporta a biblioteca completa em um único arquivo JSON, pensado para ser legível, versionado e seguro para importar. O backup é gerado localmente e **não depende do TMDB nem do proxy público**: exportar e importar funcionam totalmente offline.
 
 ## Estrutura do arquivo
 

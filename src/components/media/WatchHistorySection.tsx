@@ -28,7 +28,6 @@ import { Input } from '@/components/ui/Input';
 
 export interface WatchHistorySectionProps {
   mediaItemId: number;
-  /** `null`/omitido para filmes; obrigatório para episódios. */
   episodeId?: number | null;
 }
 
@@ -40,13 +39,6 @@ function watchCountLabel(count: number): string {
   return `Assistido ${count} ${count === 1 ? 'vez' : 'vezes'}`;
 }
 
-/**
- * Histórico de visualizações de um filme ou episódio: registra rewatches,
- * permite editar datas retroativamente e excluir entradas.
- *
- * Toda alteração dispara `bumpLibraryVersion()`, o que atualiza a seção, o
- * título e o progresso da temporada nas telas abertas.
- */
 export function WatchHistorySection({
   mediaItemId,
   episodeId = null,

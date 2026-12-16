@@ -10,7 +10,6 @@ export interface CommentedEpisode {
 
 const COMMENTED_EPISODE_CONDITION = `TRIM(COALESCE(e.notes, '')) <> ''`;
 
-/** Conta, por série, quantos episódios possuem anotação escrita. */
 export async function getCommentedEpisodeCounts(
   db: SqlExecutor
 ): Promise<Map<number, number>> {
@@ -25,11 +24,6 @@ export async function getCommentedEpisodeCounts(
   return new Map(rows.map((row) => [row.media_item_id, row.count]));
 }
 
-/**
- * Episódios comentados de uma série, em ordem de temporada e episódio.
- *
- * Somente anotações realmente escritas entram (`TRIM` descarta espaços).
- */
 export async function getCommentedEpisodes(
   db: SqlExecutor,
   mediaItemId: number

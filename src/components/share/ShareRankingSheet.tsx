@@ -24,12 +24,6 @@ function clampCount(value: number, max: number): number {
   return Math.min(Math.max(MIN_POSITIONS, value), Math.min(MAX_POSITIONS, max));
 }
 
-/**
- * Prévia e exportação do ranking da categoria ativa.
- *
- * O usuário escolhe entre 3 e 10 posições (limitado ao total avaliado) e o
- * card é recapturado com o espaçamento correspondente.
- */
 export function ShareRankingSheet({
   categoryLabel,
   entries,

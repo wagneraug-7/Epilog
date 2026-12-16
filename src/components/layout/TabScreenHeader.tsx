@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeProvider';
 import { AppText } from '@/components/ui/AppText';
 
-/** Respiro extra entre a safe area e o título das abas principais. */
 export const TAB_HEADER_TOP_GAP = 18;
 
 export interface TabScreenHeaderProps {
@@ -15,15 +14,6 @@ export interface TabScreenHeaderProps {
   eyebrow?: string;
 }
 
-/**
- * Cabeçalho compartilhado das 4 abas principais.
- *
- * Aplica sempre `safeArea.top + 18` de recuo, garantindo que o título não fique
- * colado na câmera frontal ou na borda superior. A estrutura fixa (eyebrow +
- * título `display` + subtítulo) mantém altura, fonte e linha de base idênticas
- * entre Início, Biblioteca, Busca e Configurações. Ações à direita ficam
- * centralizadas verticalmente em relação ao bloco de texto.
- */
 export function TabScreenHeader({
   title,
   subtitle,

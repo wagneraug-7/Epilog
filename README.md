@@ -2,18 +2,26 @@
 
 Diário pessoal de filmes e séries para Android e iOS, construído com Expo + React Native + TypeScript. Reúne uma tela inicial de descoberta local, avaliações pessoais de `0,1` a `10,0`, anotações, ranking individual e backup versionado. Todos os dados ficam no aparelho, em um banco SQLite local, e podem ser exportados em um backup JSON.
 
-**Versão atual: `1.3.0`** · schema SQLite v6 · backup JSON v6.
+O aplicativo **funciona imediatamente após instalar, sem conta e sem chave do TMDB**: as consultas de metadados passam por um proxy público mantido pelo projeto, que injeta a chave no servidor.
+
+**[Baixar o APK mais recente](https://github.com/wagneraug-7/Epilog/releases)** · **Versão atual: `1.3.0`** · schema SQLite v6 · backup JSON v6.
+
+## Download
+
+O APK Android mais recente está na página de [Releases](https://github.com/wagneraug-7/Epilog/releases). Baixe o arquivo, autorize a instalação de fontes externas no Android e abra o Epilog. Não é necessário criar conta, configurar chave do TMDB ou preencher nenhuma credencial.
 
 ## Índice
 
+- [Download](#download)
 - [Funcionalidades](#funcionalidades)
 - [Stack](#stack)
+- [Arquitetura](#arquitetura)
 - [Identidade visual](#identidade-visual)
 - [Requisitos](#requisitos)
 - [Instalação](#instalação)
 - [Execução](#execução)
 - [Atualizações e versão](#atualizações-e-versão)
-- [Chave do TMDB](#chave-do-tmdb)
+- [TMDB e proxy público](#tmdb-e-proxy-público)
 - [Scripts](#scripts)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Regras de negócio](#regras-de-negócio)
@@ -27,13 +35,13 @@ Diário pessoal de filmes e séries para Android e iOS, construído com Expo + R
 ## Funcionalidades
 
 - **Início (descoberta local)**: hub no estilo Netflix, **100% offline-first**, montado a partir da sua própria biblioteca. No topo, o card **Sugestão para hoje** escolhe um título de forma determinística (reta final → afinidade de gênero → retomada → fila de planejados) e explica o motivo da escolha. Em seguida vêm as prateleiras horizontais dinâmicas **Continuar assistindo** (próximo episódio de cada série em andamento), **Na reta final**, **Porque você curtiu…** (baseada nos gêneros dos seus favoritos), **Quero assistir** (sua fila de planejados), **Para reassistir**, **Adicionados recentemente** e **Assistidos recentemente** (linha do tempo do histórico). Prateleiras sem conteúdo são ocultadas automaticamente.
-- **Recomendações externas na Home**: abaixo das prateleiras locais, dois sliders horizontais do TMDB — **séries** e **filmes** — escolhem como título-base um item **concluído com nota ≥ 7,0**, priorizando as melhores notas e alternando entre os favoritos diariamente. Cada slider usa o endpoint de recomendações do TMDB, exclui qualquer título que já esteja na biblioteca (em qualquer status) e mantém cache SQLite de 24h por título-base. Offline, sem chave ou sem resultados, o slider é ocultado silenciosamente. Tocar em um pôster abre a prévia para importar.
+- **Recomendações externas na Home**: abaixo das prateleiras locais, dois sliders horizontais do TMDB — **séries** e **filmes** — escolhem como título-base um item **concluído com nota ≥ 7,0**, priorizando as melhores notas e alternando entre os favoritos diariamente. Cada slider usa o endpoint de recomendações do TMDB, exclui qualquer título que já esteja na biblioteca (em qualquer status) e mantém cache SQLite de 24h por título-base. Offline, sem conexão ou sem resultados, o slider é ocultado silenciosamente. Tocar em um pôster abre a prévia para importar.
 - **Biblioteca**: lista completa com busca local por título/título original, **filtros combinados** de **Tipo** (todos, filmes, séries) e **Status** (todos, assistindo, quero assistir, pausado, concluído, abandonado), contadores, estados de carregamento/erro/vazio e painel de estatísticas colapsável. A ordenação é **persistida** com **9 critérios** — Atividade recente, Por status, A–Z, Z–A, Ano (mais recentes), Ano (mais antigos), Maior progresso, **Maior nota pessoal** e Adicionados recentemente. **Por status** aplica agrupamento visual em seções. Os botões **Ranking** e **Resenhas** abrem, respectivamente, o leaderboard individual e a lista de títulos com avaliação escrita.
 - **Histórico cronológico**: cada visualização de filme ou episódio fica registrada em `watch_history`, com data editável, suporte a rewatches e exclusão individual; a exclusão desfaz a marcação do episódio e ressincroniza `last_watched_at`/`completed_at`.
 - **Pesquisar**: busca real no TMDB (filmes e séries) **em tempo real conforme você digita** (com debounce), filtro por tipo, resultados locais combinados aos do TMDB, prévia dos detalhes e importação com temporadas e episódios. O termo e os resultados são **preservados** ao abrir um título e voltar; a busca só é limpa quando você troca para outra aba da barra inferior.
 - **Preview de séries**: antes de adicionar à biblioteca, a prévia lista as **temporadas** (com os especiais no final) e permite expandir cada uma para consultar **episódios em modo somente leitura** — número, still 16:9, título, data de exibição, duração e sinopse expansível. Temporadas sem episódios e falhas de rede têm estados próprios, sem esconder o botão **Adicionar à biblioteca**.
 - **Detalhes e formulários**: telas de detalhe com cabeçalho fixo e enxuto (voltar + ações contextuais) e conteúdo rolável; os modais e sheets de status, nota, temporada e episódio se ajustam automaticamente ao teclado virtual.
-- **Configurações**: tema escuro/claro/sistema, chave do TMDB (salvar, testar e remover), sincronização das notas do IMDb faltantes, exportação e importação de backup, gestão do cache de imagens (tamanho e limpeza), contadores da biblioteca, informações do app e uma seção **Atualizações** com versão dinâmica, canal OTA, identificador da atualização em execução e verificação manual de OTA/APK.
+- **Configurações**: tema escuro/claro/sistema, configuração avançada opcional de chave própria do TMDB, sincronização das notas do IMDb faltantes, exportação e importação de backup, gestão do cache de imagens (tamanho e limpeza), contadores da biblioteca, informações do app e uma seção **Atualizações** com versão dinâmica, canal OTA, identificador da atualização em execução e verificação manual de OTA/APK.
 - **Filmes**: detalhe com capa, sinopse, gêneros, duração, status, nota pessoal (0,1–10,0), anotações gerais, marcação como assistido, histórico de visualizações, atualização de metadados do TMDB (incluindo provedores no Brasil e nota IMDb) e exclusão.
 - **Séries**: progresso geral e por temporada, "Em dia", próximo episódio, sugestão de conclusão, nota pessoal (0,1–10,0), anotações gerais, **média automática dos episódios avaliados** exibida ao lado da nota geral, atualização de metadados do TMDB, exclusão e gerenciamento manual de temporadas e episódios.
 - **Temporadas**: lista de episódios com still, sinopse, nota pessoal (0,1–10,0), anotações, marcação individual, marcação da temporada inteira, "marcar anteriores", datas de exibição e edição manual.
@@ -44,7 +52,7 @@ Diário pessoal de filmes e séries para Android e iOS, construído com Expo + R
 - **Atualizações OTA**: `expo-updates` configurado com `runtimeVersion` por `appVersion` e canal `preview`, baixando atualizações em segundo plano na abertura. A tela de Configurações permite checar OTA e um `version.json` remoto opcional para avisar quando há um APK nativo novo. A versão exibida é lida de `Constants.expoConfig.version` e é a mesma de `package.json`/`app.json`.
 - **Temporada 0**: os especiais do TMDB são preservados, identificados como "Temporada 0 · Especiais" e exibidos **ao final** da lista de temporadas, depois das temporadas regulares.
 - **Cache offline de imagens**: capas e stills são baixadas para o armazenamento do aparelho, com limite e limpeza manual pela tela de Configurações.
-- **Cadastro manual**: filmes e séries sem depender de chave do TMDB, com validação de título, ano, duração e episódios.
+- **Cadastro manual**: filmes e séries sem depender da conexão com o TMDB, com validação de título, ano, duração e episódios.
 - **Backup**: exportação compartilhável em JSON v6, importação com validação, mesclagem idempotente (incluindo o histórico de visualizações e notas IMDb por episódio) e rollback em caso de falha.
 - **Plataformas de streaming**: o TMDB informa onde assistir, alugar ou comprar no **Brasil**, com cache local em SQLite e atualização sob demanda.
 
@@ -57,13 +65,23 @@ Diário pessoal de filmes e séries para Android e iOS, construído com Expo + R
 | Linguagem | TypeScript (strict) |
 | Navegação | Expo Router (rotas em `src/app`) |
 | Persistência | `expo-sqlite` com migrações versionadas (schema v6) |
-| Metadados | TMDB API v3 (opcional) + Cinemeta/IMDb (notas) |
+| Metadados | TMDB API v3 via proxy público (padrão) ou chave própria opcional + Cinemeta/IMDb (notas) |
 | Arquivos | `expo-file-system`, `expo-document-picker`, `expo-sharing` |
 | Imagens | Cache local de capas/stills com `expo-file-system` |
 | Compartilhamento | `react-native-view-shot` + `expo-sharing` |
 | Atualizações | `expo-updates` (canal `preview`) + `expo-constants` |
 | Tema | Tokens próprios com temas claro, escuro e sistema |
 | Testes | Jest + `node:sqlite` |
+
+## Arquitetura
+
+O Epilog combina três camadas independentes:
+
+- **Offline-first**: biblioteca, histórico, avaliações, temporadas, episódios e backups vivem apenas no SQLite local (`expo-sqlite`). Home, Biblioteca, detalhes, ranking e resenhas continuam funcionando sem internet.
+- **Proxy público do TMDB**: quando há internet, busca, prévias e metadados usam um Cloudflare Worker que guarda a chave do TMDB como segredo no servidor e devolve apenas dados públicos. Nenhuma chave é exigida do usuário final e nenhum dado da biblioteca é enviado. O código e o passo a passo de deploy estão em [`cloudflare-worker/`](cloudflare-worker/README.md).
+- **OTA updates**: `expo-updates` entrega correções JavaScript pelos canais `preview` e `production` sem novo APK. O binário nativo só muda quando a versão do app muda.
+
+A chave própria do TMDB continua disponível em **Configurações → Configuração Avançada · Chave própria do TMDB (opcional)**. Quando existe uma chave salva no aparelho, o app usa a API direta do TMDB e ignora o proxy.
 
 ## Identidade visual
 
@@ -91,7 +109,7 @@ Os tokens ficam em `src/theme/tokens.ts` e o seletor **Claro / Escuro / Sistema*
 - Node.js 22 ou superior (o projeto foi verificado com Node 26).
 - npm 10 ou superior.
 - Para testar em aparelho: Expo Go (SDK 58) ou um development build.
-- Opcional: chave de API v3 do TMDB.
+- Conexão com a internet para busca, recomendações e metadados do TMDB. Nenhuma chave do TMDB é necessária para o usuário final.
 
 ## Instalação
 
@@ -169,37 +187,45 @@ A versão é definida em dois lugares sincronizados: `package.json` (`"version"`
 
 O app só oferece o download quando a versão remota é maior que a instalada. O arquivo é opcional: sem ele, a checagem de APK é ignorada e o OTA continua funcionando.
 
-## Chave do TMDB
+## TMDB e proxy público
 
-A chave é **opcional**. Sem ela, o app funciona em modo manual: cadastro de títulos, temporadas e episódios, progresso, backups e todas as demais funções continuam disponíveis. Com ela, é possível pesquisar no TMDB e importar capas, sinopses, temporadas e episódios.
+O Epilog **não exige chave do TMDB do usuário final**. No modo padrão, o aplicativo envia as consultas para um Cloudflare Worker (`cloudflare-worker/`) que:
 
-Existem duas formas de configurar:
+- aceita apenas `GET` nas rotas usadas pelo app (`/3/search/movie`, `/3/search/tv`, `/3/movie/*`, `/3/tv/*`, `/3/trending/*` e `/3/discover/*`);
+- injeta a chave v3 guardada no segredo `TMDB_API_KEY`;
+- responde com CORS e mantém cache de borda de 12 horas (`Cache-Control: public, max-age=43200`);
+- rejeita rotas não permitidas com `403` e métodos diferentes de `GET` com `405`.
 
-### 1. Pela interface (recomendado)
-
-Abra **Configurações → TMDB**, cole a chave de API v3 e toque em **Salvar chave**. A chave fica no banco SQLite do aparelho, nunca é enviada para outro lugar e pode ser removida a qualquer momento.
-
-### 2. Por variável de ambiente (`.env`)
+Para publicar seu próprio proxy, siga [`cloudflare-worker/README.md`](cloudflare-worker/README.md). O resumo é:
 
 ```bash
-cp .env.example .env
+cd cloudflare-worker
+npx wrangler login
+npx wrangler secret put TMDB_API_KEY
+npx wrangler deploy
 ```
 
-No Windows (PowerShell), use:
+Depois defina a URL retornada pelo Wrangler no build:
 
-```powershell
-Copy-Item .env.example .env
+```env
+EXPO_PUBLIC_TMDB_PROXY_URL=https://epilog-tmdb-proxy.SEU_SUBDOMINIO.workers.dev
 ```
 
-Edite `.env`:
+No EAS Build, configure a mesma variável no ambiente do projeto (EAS → **Environment variables**) ou no bloco `env` do perfil em `eas.json`. Como o valor é público, ele também pode ficar no `.env` local para testes com `npx expo start --clear`.
+
+### Chave própria (opcional)
+
+Quem preferir usar a própria chave pode abrir **Configurações → Configuração Avançada · Chave própria do TMDB (opcional)**, colar a chave de API v3 e tocar em **Salvar chave**. A chave fica no SQLite do aparelho, nunca é enviada para outro lugar e passa a ter prioridade sobre o proxy. Ao remover a chave, o app volta automaticamente ao proxy público.
+
+Também é possível definir a chave no build:
 
 ```env
 EXPO_PUBLIC_TMDB_API_KEY=sua_chave_v3_aqui
 ```
 
-A chave salva em Configurações tem prioridade sobre a variável de ambiente.
+A ordem de prioridade é: **chave salva em Configurações → `EXPO_PUBLIC_TMDB_API_KEY` → proxy público**.
 
-> **Segurança:** variáveis `EXPO_PUBLIC_*` são incorporadas ao bundle JavaScript. Elas **não são segredos** e podem ser extraídas de um APK/IPA. Use apenas a chave pública de API v3, nunca um token privado de leitura v4. O arquivo `.env` está no `.gitignore` e não deve ser commitado.
+> **Segurança:** variáveis `EXPO_PUBLIC_*` são incorporadas ao bundle JavaScript. Elas **não são segredos** e podem ser extraídas de um APK/IPA. Use apenas a chave pública de API v3, nunca um token privado de leitura v4. A chave usada pelo proxy fica somente como segredo no Cloudflare e não aparece no aplicativo. O arquivo `.env` está no `.gitignore` e não deve ser commitado.
 
 ## Scripts
 
@@ -220,6 +246,10 @@ A chave salva em Configurações tem prioridade sobre a variável de ambiente.
 ```text
 app.json                    # Configuração Expo (versão 1.3.0, splash, ícones, OTA e plugins)
 eas.json                    # Perfis de build EAS (canais preview/production)
+cloudflare-worker/          # Proxy público do TMDB (Cloudflare Worker)
+  src/index.ts              # Rotas permitidas, CORS, cache de borda e segredo da chave
+  wrangler.toml             # Configuração pronta para npx wrangler deploy
+  README.md                 # Passo a passo de deploy e conexão com o app
 docs/BACKUP.md              # Formato e regras do backup JSON v6
 assets/                     # Ícones, splash e favicon
 
@@ -268,6 +298,7 @@ src/
       recommendations.ts    # Sugestão do dia e prateleiras inteligentes da Home
     media/domain/           # Conversão de dados do TMDB
     series/domain/          # Progresso, "em dia", sugestão de conclusão e rótulos de temporada
+    settings/               # Sincronização em lote das notas do IMDb
   hooks/                    # useAsyncData, pull-to-refresh e imagem em cache
   services/
     tmdb/                   # Cliente HTTP e hook do TMDB
@@ -296,7 +327,7 @@ src/
 - **Média automática dos episódios**: nas séries, a média é calculada em tempo real a partir de `AVG(episodes.user_rating)` e acompanhada da contagem de episódios avaliados. Ela é um dado derivado e não substitui a nota geral da série.
 - **Schema SQLite v6**: as migrações v1–v6 continuam preservadas e são aplicadas em ordem. A v4 introduziu `user_rating`/`notes` do título e a conversão de notas antigas de episódios para a escala de 10 pontos; a v5 trouxe IMDb do título e o cache de provedores; a v6 adicionou `imdb_rating` por episódio e o cache de recomendações externas.
 - **Sugestão para hoje e prateleiras**: são dados derivados, calculados localmente a cada carregamento da Home, sem chamadas externas. A sugestão segue a prioridade reta final → afinidade de gênero → série em andamento → planejado; prateleiras vazias nunca são exibidas.
-- **Recomendações externas**: só entram títulos `COMPLETED` com nota pessoal `>= 7,0` e `tmdb_id`. A escolha do título-base prioriza as maiores notas e rotaciona diariamente entre as 3 melhores. Resultados que já existem na biblioteca (qualquer status) ou duplicados são removidos. O cache por título-base vale 24h e é reutilizado offline; sem chave, sem cache ou sem resultados, o slider não aparece e nenhum erro é exibido.
+- **Recomendações externas**: só entram títulos `COMPLETED` com nota pessoal `>= 7,0` e `tmdb_id`. A escolha do título-base prioriza as maiores notas e rotaciona diariamente entre as 3 melhores. Resultados que já existem na biblioteca (qualquer status) ou duplicados são removidos. O cache por título-base vale 24h e é reutilizado offline; sem conexão, sem cache ou sem resultados, o slider não aparece e nenhum erro é exibido.
 - **Compartilhamento**: qualquer filme, série ou episódio com nota ou resenha pode gerar uma imagem PNG. O card usa sempre a paleta Obsidiana + Violeta, independentemente do tema do app. No ranking, são exigidos pelo menos 3 itens avaliados na aba ativa e o usuário escolhe entre 3 e 10 posições. A captura e o compartilhamento acontecem localmente.
 - **Versão e OTA**: `package.json` e `app.json` compartilham `1.3.0`; a interface lê `Constants.expoConfig.version`. Com `runtimeVersion` por `appVersion`, atualizações OTA são baixadas em segundo plano no canal `preview` (ou `production`). O `version.json` remoto é opcional e só sugere um APK quando sua versão é maior que a instalada.
 - **Backup** mescla dados: títulos existentes mantêm o status atual e têm os episódios assistidos restaurados; filmes já existentes são ignorados e o histórico é mesclado sem duplicar o mesmo `watched_at`.
@@ -334,7 +365,7 @@ O formato completo, com exemplo e regras de mesclagem, está em [`docs/BACKUP.md
 npm test
 ```
 
-Estado atual: **26 suítes e 221 testes aprovados** (`npm test`).
+Estado atual: **29 suítes e 249 testes aprovados** (`npm test`).
 
 A suíte cobre, com banco SQLite real em arquivo temporário (`node:sqlite`):
 
@@ -354,9 +385,10 @@ A suíte cobre, com banco SQLite real em arquivo temporário (`node:sqlite`):
 - avaliação e anotações de títulos/episódios, incluindo validação de 0,1–10,0, média automática dos episódios e preservação no refresh do TMDB;
 - datas em pt-BR: formatação, parsing `DD/MM/AAAA`, datas inválidas, `hoje`, exibição de episódios e tempo relativo;
 - formatação de duração assistida (`45 min`, `12h 30min`, `3d 14h`);
-- cache de imagens e cliente TMDB com `fetch` simulado (busca, fallback de idioma, erros, prioridade da chave e recomendações de filmes/séries);
+- cache de imagens e cliente TMDB com `fetch` simulado (busca, fallback de idioma, erros, modo proxy, prioridade da chave pessoal e recomendações de filmes/séries);
 - detalhes de temporada do TMDB (`getTmdbSeasonDetails`): mapeamento de episódios, sinopse no idioma original, cache da sessão e nova tentativa após falha;
-- recomendações externas: filtro de concluídos com nota `>= 7,0` e `tmdb_id`, rotação diária, exclusão de títulos da biblioteca, cache de 24h, fallback offline e ocultação silenciosa sem chave;
+- recomendações externas: filtro de concluídos com nota `>= 7,0` e `tmdb_id`, rotação diária, exclusão de títulos da biblioteca, cache de 24h, fallback offline e ocultação silenciosa sem conexão;
+- sincronização em lote do IMDb: fila completa com acesso ao TMDB, fallback para títulos com IMDb salvo, contagem de falhas individuais, progresso e ausência de conexão;
 - ranking de episódios com ordenação estrita e resenhas (séries/filmes, contadores e episódios comentados);
 - migração v6, backup v6 e comparação de versões do `version.json`.
 
@@ -369,25 +401,26 @@ npm run verify
 ## Limitações conhecidas
 
 - A interface foi verificada por typecheck, ESLint, testes e bundle Android (`expo export`), mas **não houve validação visual em emulador ou aparelho Android** neste ambiente (sem Android SDK/emulador).
-- Os fluxos do TMDB exigem uma chave válida e conexão com a internet; sem chave, o app permanece totalmente funcional no modo manual.
+- Os fluxos do TMDB dependem do proxy público (ou de uma chave própria opcional) e de conexão com a internet; sem conexão, o app permanece totalmente funcional com a biblioteca local e o cadastro manual.
+- O APK distribuído só usa o proxy se `EXPO_PUBLIC_TMDB_PROXY_URL` tiver sido definida no momento do build. Builds locais sem essa variável e sem chave própria mostram a busca online como indisponível, sem quebrar o restante do app.
 - Não há sincronização em nuvem nem multiusuário: o backup JSON é o mecanismo de migração entre aparelhos.
 - Atualizações OTA só funcionam em builds **preview** ou **production** instalados no aparelho; no Expo Go e em desenvolvimento o `expo-updates` fica desativado (a seção Atualizações informa isso).
 - A comparação de APK com `version.json` depende de uma URL pública configurada; sem ela, apenas o OTA é verificado.
 
 ## Privacidade
 
-O Epilog não cria conta, não coleta telemetria e não envia sua biblioteca para servidores. As requisições externas são apenas: API do TMDB (quando configurada), CDN de imagens do TMDB, notas IMDb via Cinemeta, página pública do IMDb (JSON-LD), `api.imdbapi.dev` e, opcionalmente, o `version.json` configurado para avisar sobre um APK novo. Os cards compartilhados são gerados e enviados localmente pelo aparelho. Seus dados ficam no SQLite local; exporte backups regularmente antes de trocar de aparelho ou desinstalar o app.
+O Epilog não cria conta, não coleta telemetria e não envia sua biblioteca para servidores. As requisições externas são apenas: o **proxy público do TMDB** (Cloudflare Worker, quando `EXPO_PUBLIC_TMDB_PROXY_URL` está configurada) ou a API direta do TMDB (quando há chave própria), o CDN de imagens do TMDB, notas IMDb via Cinemeta, página pública do IMDb (JSON-LD), `api.imdbapi.dev` e, opcionalmente, o `version.json` configurado para avisar sobre um APK novo. O proxy recebe apenas os parâmetros da consulta (título, idioma, identificador) e devolve dados públicos; ele não recebe a biblioteca nem o histórico do usuário. Os cards compartilhados são gerados e enviados localmente pelo aparelho. Seus dados ficam no SQLite local; exporte backups regularmente antes de trocar de aparelho ou desinstalar o app.
 
 ## Atribuição TMDB
 
-O Epilog usa a API do TMDB e imagens servidas pelo CDN do TMDB. O projeto não é afiliado, endossado ou certificado pelo TMDB.
+O Epilog utiliza a API do TMDB e imagens servidas pelo CDN do TMDB. O projeto não é afiliado, endossado ou certificado pelo TMDB.
 
 Pelos [termos de atribuição do TMDB](https://developer.themoviedb.org/docs/faq), uma aplicação que usa a API deve:
 
 - exibir, em local de destaque e na seção **Sobre** ou **Créditos**, o aviso:
   > This product uses the TMDB API but is not endorsed or certified by TMDB.
   >
-  > Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB.
+  > Este produto utiliza a API do TMDB, mas não é endossado ou certificado pelo TMDB.
 - usar um dos [logotipos oficiais aprovados](https://www.themoviedb.org/about/logos-attribution), sem alterar cor, proporção, rotação ou espelhamento;
 - manter o logotipo do TMDB menos proeminente que a marca do Epilog, sem sugerir endosso;
 - linkar para <https://www.themoviedb.org>.
@@ -398,9 +431,9 @@ O uso da API é gratuito para projetos não comerciais, desde que haja atribuiç
 
 ## Licença
 
-Distribuído sob a licença [MIT](LICENSE).
+Copyright (c) 2026 Wagner Augusto da Silva Júnior. **Todos os direitos reservados.**
 
-Copyright (c) 2026 Wagner Augusto da Silva Junior.
+O repositório público destina-se exclusivamente à avaliação técnica e portfólio. É proibida a cópia, redistribuição ou publicação de derivados sem autorização expressa. Consulte o arquivo [LICENSE](LICENSE) para os termos completos.
 
-Os dados, imagens, logotipos e marcas do TMDB pertencem ao TMDB e não são cobertos pela licença MIT deste projeto.
+Os dados, imagens, logotipos e marcas do TMDB pertencem ao TMDB e não são cobertos pela licença deste projeto.
 

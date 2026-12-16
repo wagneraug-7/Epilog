@@ -56,10 +56,6 @@ function Metric({ icon, label, value, detail, accessibilityLabel }: MetricProps)
   );
 }
 
-/**
- * Resumo de estatísticas da biblioteca. O cabeçalho concentra o tempo total
- * assistido e pode ser recolhido para liberar espaço na lista.
- */
 export function StatsOverviewCard({ stats }: StatsOverviewCardProps) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(true);

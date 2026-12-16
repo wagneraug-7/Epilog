@@ -12,12 +12,6 @@ export interface ImdbRatingBadgeProps {
   rating: number | null | undefined;
 }
 
-/**
- * Selo discreto com a nota IMDb do título.
- *
- * Fica oculto quando não há nota; usa superfície/borda neutras escuras (sem
- * amarelo) e texto claro de alto contraste em ambos os temas.
- */
 export function ImdbRatingBadge({ rating }: ImdbRatingBadgeProps) {
   if (rating === null || rating === undefined || !Number.isFinite(rating)) {
     return null;

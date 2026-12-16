@@ -260,7 +260,6 @@ describe('repositório de histórico de visualizações', () => {
     const movie = await getMediaItem(db, movieId);
     expect(movie?.status).toBe('COMPLETED');
     expect(movie?.lastWatchedAt).toBe('2024-04-01T00:00:00.000Z');
-    // A conclusão original é preservada no rewatch.
     expect(movie?.completedAt).toBe('2024-01-01T00:00:00.000Z');
   });
 

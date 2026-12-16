@@ -9,19 +9,10 @@ import { shareReviewKindLabel, type ShareReviewData } from './types';
 
 export interface ShareCardProps {
   data: ShareReviewData;
-  /** Largura fixa do card, em pontos. */
   width: number;
-  /** Quando `false`, a resenha escrita não é incluída no card. */
   includeNotes: boolean;
 }
 
-/**
- * Card compartilhável de uma avaliação individual.
- *
- * O layout é propositalmente fechado: fundo Obsidiana, superfície `#14171D`,
- * destaque violeta, pôster, nota em evidência, resenha opcional e a assinatura
- * discreta do Epilog no rodapé.
- */
 export function ShareCard({ data, width, includeNotes }: ShareCardProps) {
   const notes = data.notes?.trim() ?? '';
   const showNotes = includeNotes && notes.length > 0;

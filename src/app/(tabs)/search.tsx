@@ -47,7 +47,6 @@ const DEBOUNCE_MS = 375;
 
 interface SearchError {
   message: string;
-  /** Tipo original do `TmdbError` (para distinguir falha de rede). */
   kind: TmdbErrorKind | null;
 }
 
@@ -165,7 +164,7 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<SearchError | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
-  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const [hasAccess, setHasAccess] = useState<boolean | null>(null);
 
   const requestSeq = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -174,16 +173,15 @@ export default function SearchScreen() {
   const normalizedTerm = term.toLocaleLowerCase('pt-BR');
   const hasQuery = term.length >= 2;
 
-  // Revalida a chave e recarrega a biblioteca local ao ganhar foco.
   useFocusEffect(
     useCallback(() => {
       let active = true;
 
       client
-        .hasApiKey()
+        .hasTmdbAccess()
         .then((value) => {
           if (!active) return;
-          setHasKey(value);
+          setHasAccess(value);
           if (!value) {
             setTmdbResults(null);
             setLoading(false);
@@ -191,7 +189,7 @@ export default function SearchScreen() {
           }
         })
         .catch(() => {
-          if (active) setHasKey(true);
+          if (active) setHasAccess(true);
         });
 
       listMediaWithProgress(db)
@@ -249,7 +247,6 @@ export default function SearchScreen() {
     [client]
   );
 
-  // Busca reativa com debounce; cancela timers e requisições antigas.
   useEffect(() => {
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
@@ -257,7 +254,7 @@ export default function SearchScreen() {
     }
     requestSeq.current += 1;
 
-    if (!hasKey || !hasQuery) {
+    if (!hasAccess || !hasQuery) {
       return;
     }
 
@@ -272,7 +269,7 @@ export default function SearchScreen() {
         debounceRef.current = null;
       }
     };
-  }, [filter, hasKey, hasQuery, performSearch, term]);
+  }, [filter, hasAccess, hasQuery, performSearch, term]);
 
   const submit = useCallback(() => {
     Keyboard.dismiss();
@@ -286,21 +283,21 @@ export default function SearchScreen() {
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
-    if (!hasKey) return;
+    if (!hasAccess) return;
     performSearch(term, filter);
-  }, [filter, hasKey, hasQuery, performSearch, term]);
+  }, [filter, hasAccess, hasQuery, performSearch, term]);
 
   const changeFilter = useCallback(
     (value: TmdbSearchFilter) => {
       if (value === filter) return;
       setFilter(value);
-      if (hasQuery && hasKey) {
+      if (hasQuery && hasAccess) {
         setLoading(true);
         setTmdbResults(null);
         setError(null);
       }
     },
-    [filter, hasKey, hasQuery]
+    [filter, hasAccess, hasQuery]
   );
 
   const handleQueryChange = useCallback(
@@ -317,7 +314,7 @@ export default function SearchScreen() {
         setTmdbResults(null);
         setLoading(false);
         setError(null);
-      } else if (hasKey) {
+      } else if (hasAccess) {
         setTmdbResults(null);
         setError(null);
         setLoading(true);
@@ -328,7 +325,7 @@ export default function SearchScreen() {
         nextTerm.length === 1 ? 'Digite pelo menos 2 caracteres para pesquisar.' : null
       );
     },
-    [hasKey]
+    [hasAccess]
   );
 
   const clearSearch = useCallback(() => {
@@ -346,12 +343,10 @@ export default function SearchScreen() {
   }, []);
 
   const retry = useCallback(() => {
-    if (!hasQuery || !hasKey) return;
+    if (!hasQuery || !hasAccess) return;
     performSearch(term, filter);
-  }, [filter, hasKey, hasQuery, performSearch, term]);
+  }, [filter, hasAccess, hasQuery, performSearch, term]);
 
-  // Limpa a busca somente quando o usuário troca para outra aba da barra
-  // inferior; abrir detalhes e voltar mantém termo e resultados.
   useEffect(() => subscribeSearchReset(clearSearch), [clearSearch]);
 
   const localKeys = useMemo(
@@ -388,11 +383,11 @@ export default function SearchScreen() {
     [localResults, tmdbFiltered]
   );
 
-  const showNoKey = hasKey === false;
-  const isInitialState = !term && !showNoKey;
+  const onlineUnavailable = hasAccess === false;
+  const isInitialState = !term && !onlineUnavailable;
   const isOfflineError = error?.kind === 'network';
   const isEmptyResult =
-    hasKey !== null && hasQuery && !loading && !error && rows.length === 0;
+    hasAccess !== null && hasQuery && !loading && !error && rows.length === 0;
   const hasLocalResults = localResults.length > 0;
 
   return (
@@ -477,7 +472,7 @@ export default function SearchScreen() {
               />
             </View>
 
-            {showNoKey ? (
+            {onlineUnavailable ? (
               <View
                 style={[
                   styles.notice,
@@ -488,14 +483,14 @@ export default function SearchScreen() {
                 ]}
               >
                 <View style={styles.noticeHeading}>
-                  <Ionicons name="key-outline" size={18} color={theme.colors.accent} />
+                  <Ionicons name="cloud-offline-outline" size={18} color={theme.colors.accent} />
                   <AppText variant="bodyStrong" color={theme.colors.accent}>
-                    TMDB não conectado
+                    Busca online indisponível
                   </AppText>
                 </View>
                 <AppText variant="caption" color={theme.colors.textSecondary}>
-                  A busca mostra apenas os títulos da sua biblioteca. Adicione sua chave do
-                  TMDB para buscar online.
+                  A busca mostra apenas os títulos da sua biblioteca. Você pode continuar
+                  cadastrando filmes e séries manualmente.
                 </AppText>
                 <Button
                   label="Abrir configurações"
@@ -591,15 +586,15 @@ export default function SearchScreen() {
           ) : isEmptyResult ? (
             <EmptyState
               icon="telescope-outline"
-              title={showNoKey ? 'Nenhum título na sua biblioteca' : 'Nenhum resultado'}
+              title={onlineUnavailable ? 'Nenhum título na sua biblioteca' : 'Nenhum resultado'}
               message={
-                showNoKey
-                  ? `Não encontramos “${term}” na sua biblioteca. Conecte o TMDB para buscar online ou cadastre manualmente.`
+                onlineUnavailable
+                  ? `Não encontramos “${term}” na sua biblioteca. A busca online está indisponível agora; cadastre o título manualmente.`
                   : `Não encontramos nada para “${term}”. Tente outro termo ou ajuste o filtro.`
               }
-              actionLabel={showNoKey ? 'Cadastrar manualmente' : 'Limpar busca'}
-              actionIcon={showNoKey ? 'create-outline' : 'close-circle-outline'}
-              onActionPress={showNoKey ? () => router.push('/add') : clearSearch}
+              actionLabel={onlineUnavailable ? 'Cadastrar manualmente' : 'Limpar busca'}
+              actionIcon={onlineUnavailable ? 'create-outline' : 'close-circle-outline'}
+              onActionPress={onlineUnavailable ? () => router.push('/add') : clearSearch}
             />
           ) : undefined
         }

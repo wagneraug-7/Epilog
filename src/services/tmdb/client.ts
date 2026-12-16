@@ -20,10 +20,12 @@ import type {
   TmdbSeriesBundle,
 } from './types';
 
-const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
+const TMDB_API_ORIGIN = 'https://api.themoviedb.org';
 const DEFAULT_LANGUAGE = 'pt-BR';
 const FALLBACK_LANGUAGE = 'en-US';
 const REQUEST_TIMEOUT_MS = 20_000;
+
+export type TmdbConnectionMode = 'direct' | 'proxy' | 'none';
 
 export type TmdbErrorKind =
   | 'no-key'
@@ -51,9 +53,9 @@ export function describeTmdbError(error: unknown): string {
   }
   switch (error.kind) {
     case 'no-key':
-      return 'Nenhuma chave do TMDB configurada. Você ainda pode cadastrar títulos manualmente.';
+      return 'A conexão com o TMDB não está disponível. Você ainda pode cadastrar títulos manualmente.';
     case 'invalid-key':
-      return 'A chave do TMDB foi recusada. Verifique a chave nas configurações.';
+      return 'A chave do TMDB foi recusada. Verifique a chave própria nas configurações ou o proxy configurado no build.';
     case 'rate-limit':
       return 'Muitas consultas ao TMDB em pouco tempo. Aguarde alguns instantes e tente novamente.';
     case 'network':
@@ -72,21 +74,31 @@ export function describeTmdbError(error: unknown): string {
 
 export interface TmdbClientOptions {
   fetchImpl?: typeof fetch;
-  /** Usado em testes e como fallback quando não há chave salva no aplicativo. */
   envApiKey?: string | null;
+  proxyUrl?: string | null;
 }
 
 export interface TmdbClient {
-  hasApiKey(): Promise<boolean>;
-  testApiKey(): Promise<void>;
+  connectionMode(): Promise<TmdbConnectionMode>;
+  hasTmdbAccess(): Promise<boolean>;
+  testConnection(): Promise<void>;
   search(query: string, filter: TmdbSearchFilter): Promise<TmdbSearchItem[]>;
-  /** Recomendações do TMDB para um título-base (`/recommendations`). */
   getRecommendations(tmdbId: number, mediaType: TmdbMediaType): Promise<TmdbSearchItem[]>;
   getMovieDetails(tmdbId: number): Promise<TmdbMediaDetails>;
   getSeriesDetails(tmdbId: number): Promise<TmdbMediaDetails>;
   getSeriesBundle(tmdbId: number): Promise<TmdbSeriesBundle>;
-  /** Temporada com episódios; cacheada em memória durante a sessão. */
   getTmdbSeasonDetails(tvId: number, seasonNumber: number): Promise<TmdbSeasonBundle>;
+}
+
+function normalizeProxyUrl(value: string | null | undefined): string {
+  const trimmed = value?.trim().replace(/\/+$/, '') ?? '';
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? trimmed : '';
+  } catch {
+    return '';
+  }
 }
 
 function parseYear(value: string | null | undefined): number | null {
@@ -116,12 +128,6 @@ function mapProviderList(value: RawWatchProviderEntry[] | undefined): WatchProvi
   return [...providers.values()];
 }
 
-/**
- * Mapeia `watch/providers` do TMDB, restrito à região `BR`.
- *
- * Retorna `null` quando o TMDB não cadastrou nenhum provedor para o título no
- * Brasil; nesse caso a interface exibe "Indisponível em streaming no Brasil".
- */
 function mapWatchProviders(
   raw: RawMovieDetails | RawTvDetails,
   fallback?: RawMovieDetails | RawTvDetails
@@ -191,18 +197,33 @@ export function createTmdbClient(
   options: TmdbClientOptions = {}
 ): TmdbClient {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const envApiKey = (options.envApiKey ?? process.env.EXPO_PUBLIC_TMDB_API_KEY ?? '').trim();
+  const rawApiKey =
+    options.envApiKey !== undefined
+      ? options.envApiKey
+      : process.env.EXPO_PUBLIC_TMDB_API_KEY ?? '';
+  const rawProxyUrl =
+    options.proxyUrl !== undefined
+      ? options.proxyUrl
+      : process.env.EXPO_PUBLIC_TMDB_PROXY_URL ?? '';
+  const envApiKey = (rawApiKey ?? '').trim();
+  const proxyUrl = normalizeProxyUrl(rawProxyUrl);
 
-  async function resolveApiKey(): Promise<string> {
+  type ResolvedConnection =
+    | { mode: 'direct'; apiKey: string }
+    | { mode: 'proxy'; baseUrl: string };
+
+  async function connectionMode(): Promise<TmdbConnectionMode> {
+    const stored = await getSetting(db, SETTINGS_KEYS.tmdbApiKey);
+    if ((stored ?? envApiKey).trim()) return 'direct';
+    return proxyUrl ? 'proxy' : 'none';
+  }
+
+  async function resolveConnection(): Promise<ResolvedConnection> {
     const stored = await getSetting(db, SETTINGS_KEYS.tmdbApiKey);
     const key = (stored ?? envApiKey).trim();
-    if (!key) {
-      throw new TmdbError(
-        'Configure uma chave da API do TMDB nas configurações.',
-        'no-key'
-      );
-    }
-    return key;
+    if (key) return { mode: 'direct', apiKey: key };
+    if (proxyUrl) return { mode: 'proxy', baseUrl: proxyUrl };
+    throw new TmdbError('Nenhuma conexão com o TMDB configurada.', 'no-key');
   }
 
   async function request<T>(
@@ -210,9 +231,12 @@ export function createTmdbClient(
     params: Record<string, string | number | undefined> = {},
     language: string = DEFAULT_LANGUAGE
   ): Promise<T> {
-    const apiKey = await resolveApiKey();
-    const url = new URL(`${TMDB_BASE_URL}${path}`);
-    url.searchParams.set('api_key', apiKey);
+    const connection = await resolveConnection();
+    const baseUrl = connection.mode === 'direct' ? TMDB_API_ORIGIN : connection.baseUrl;
+    const url = new URL(`${baseUrl}/3${path}`);
+    if (connection.mode === 'direct') {
+      url.searchParams.set('api_key', connection.apiKey);
+    }
     url.searchParams.set('language', language);
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) url.searchParams.set(key, String(value));
@@ -263,7 +287,6 @@ export function createTmdbClient(
     }
   }
 
-  /** Busca detalhes em pt-BR e, se necessário, completa campos vazios com o idioma original. */
   async function requestPair<T extends RawMovieDetails | RawTvDetails>(
     path: string
   ): Promise<{ primary: T; fallback: T | null }> {
@@ -343,12 +366,6 @@ export function createTmdbClient(
     return mapMovieDetails(primary, fallback ?? undefined);
   }
 
-  /**
-   * Recomendações do TMDB para um título que o usuário já possui.
-   *
-   * O endpoint é separado por tipo (`/movie` ou `/tv`) e devolve títulos do
-   * mesmo tipo, com dados básicos de cartaz e sinopse.
-   */
   async function getRecommendations(
     tmdbId: number,
     mediaType: TmdbMediaType
@@ -398,7 +415,6 @@ export function createTmdbClient(
         );
         overview = cleanText(fallback.overview);
       } catch {
-        // Uma sinopse ausente não impede a importação da temporada.
       }
     }
     return {
@@ -420,13 +436,6 @@ export function createTmdbClient(
     };
   }
 
-  /**
-   * Cache em memória das temporadas já carregadas nesta sessão.
-   *
-   * Guarda a promessa (não só o resultado) para que toques repetidos durante
-   * uma requisição em andamento compartilhem a mesma chamada. Falhas são
-   * removidas do cache para permitir nova tentativa.
-   */
   const seasonCache = new Map<string, Promise<TmdbSeasonBundle>>();
 
   async function getTmdbSeasonDetails(
@@ -489,16 +498,14 @@ export function createTmdbClient(
     return { media, seasons: validSeasons, seasonSummaries, warnings };
   }
 
-  async function testApiKey(): Promise<void> {
-    await request<{ images?: unknown }>('/configuration', {});
+  async function testConnection(): Promise<void> {
+    await request<{ results?: unknown }>('/trending/all/day', {});
   }
 
   return {
-    hasApiKey: async () => {
-      const stored = await getSetting(db, SETTINGS_KEYS.tmdbApiKey);
-      return Boolean((stored ?? envApiKey).trim());
-    },
-    testApiKey,
+    connectionMode,
+    hasTmdbAccess: async () => (await connectionMode()) !== 'none',
+    testConnection,
     search,
     getRecommendations,
     getMovieDetails,

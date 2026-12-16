@@ -12,13 +12,9 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 
 export interface SeriesProgressCardProps {
   progress: SeriesProgress;
-  /** Temporadas regulares (>= 1) — a temporada 0 não entra na contagem oficial. */
   regularSeasonCount: number;
-  /** Total de temporadas conhecidas, incluindo especiais. */
   seasonCount: number;
-  /** Episódios regulares já exibidos e ainda não assistidos. */
   airedUnwatched: number;
-  /** Registro do próximo episódio, para a ação rápida. */
   nextEpisodeRecord: Episode | null;
   busy: boolean;
   refreshingMetadata: boolean;
@@ -29,10 +25,6 @@ export interface SeriesProgressCardProps {
   onComplete: () => void;
 }
 
-/**
- * Progresso oficial da série (temporadas regulares) + próximo episódio +
- * sugestão de conclusão. Especiais não entram nas contagens nem no atalho.
- */
 export function SeriesProgressCard({
   progress,
   regularSeasonCount,

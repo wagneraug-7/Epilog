@@ -12,12 +12,24 @@ expo-env.d.ts
 
 # local agent tooling (not part of the app)
 AGENTS.md
+CLAUDE.md
+GEMINI.md
+COPILOT.md
+PROMPT.md
+PROMPTS.md
 opencode.jsonc
+.cursorrules
+.cursor/
+.opencode/
+.claude/
+.gemini/
+.github/copilot-instructions.md
 
 # Native
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
@@ -38,7 +50,12 @@ yarn-error.*
 # local env files
 .env
 .env.*
+.env*
 !.env.example
+
+# Cloudflare Worker local state and secrets
+.dev.vars
+.wrangler/
 
 # local databases (SQLite from the app or tests)
 *.db
@@ -50,7 +67,7 @@ yarn-error.*
 *.sqlite-shm
 
 # backups exported by the app
-epilog-backup-*.json
+epilog-backup*.json
 
 # test artifacts
 coverage/

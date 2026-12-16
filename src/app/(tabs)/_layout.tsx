@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeProvider';
 import { requestSearchReset } from '@/state/searchSession';
 
-/** Limpa a busca apenas quando a aba pressionada não está em foco (troca real). */
 function listenersForTabSwitch({
   navigation,
 }: {

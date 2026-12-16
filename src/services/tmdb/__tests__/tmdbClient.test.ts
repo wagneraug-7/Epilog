@@ -21,8 +21,17 @@ function createFetchMock(
   });
 }
 
-function clientWith(db: NodeTestDatabase, fetchImpl: FetchMock, envApiKey: string | null = 'env-key') {
-  return createTmdbClient(db, { fetchImpl: fetchImpl as unknown as typeof fetch, envApiKey });
+function clientWith(
+  db: NodeTestDatabase,
+  fetchImpl: FetchMock,
+  envApiKey: string | null = 'env-key',
+  proxyUrl: string | null = null
+) {
+  return createTmdbClient(db, {
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+    envApiKey,
+    proxyUrl,
+  });
 }
 
 describe('cliente TMDB', () => {
@@ -36,15 +45,52 @@ describe('cliente TMDB', () => {
     db.close();
   });
 
-  it('informa ausência de chave sem quebrar o aplicativo', async () => {
+  it('informa ausência de conexão sem quebrar o aplicativo', async () => {
     const fetchImpl = createFetchMock(() => jsonResponse({}));
-    const client = clientWith(db, fetchImpl, null);
+    const client = clientWith(db, fetchImpl, null, null);
 
-    expect(await client.hasApiKey()).toBe(false);
+    expect(await client.hasTmdbAccess()).toBe(false);
+    expect(await client.connectionMode()).toBe('none');
     await expect(client.search('matrix', 'movie')).rejects.toMatchObject({
       kind: 'no-key',
     });
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('usa o proxy público por padrão quando não há chave pessoal', async () => {
+    const fetchImpl = createFetchMock((url) => {
+      expect(url.origin).toBe('https://proxy.epilog.test');
+      expect(url.pathname).toBe('/3/search/movie');
+      expect(url.searchParams.get('api_key')).toBeNull();
+      expect(url.searchParams.get('language')).toBe('pt-BR');
+      expect(url.searchParams.get('query')).toBe('matrix');
+      return jsonResponse({
+        page: 1,
+        total_results: 1,
+        results: [{ id: 603, title: 'Matrix', popularity: 10 }],
+      });
+    });
+
+    const client = clientWith(db, fetchImpl, null, 'https://proxy.epilog.test/');
+    expect(await client.connectionMode()).toBe('proxy');
+    expect(await client.hasTmdbAccess()).toBe(true);
+
+    const results = await client.search('matrix', 'movie');
+    expect(results[0]).toMatchObject({ tmdbId: 603, title: 'Matrix' });
+  });
+
+  it('prioriza a chave pessoal sobre o proxy', async () => {
+    await setSetting(db, SETTINGS_KEYS.tmdbApiKey, 'chave-pessoal');
+    const fetchImpl = createFetchMock((url) => {
+      expect(url.origin).toBe('https://api.themoviedb.org');
+      expect(url.pathname).toBe('/3/search/tv');
+      expect(url.searchParams.get('api_key')).toBe('chave-pessoal');
+      return jsonResponse({ page: 1, total_results: 0, results: [] });
+    });
+
+    const client = clientWith(db, fetchImpl, null, 'https://proxy.epilog.test');
+    expect(await client.connectionMode()).toBe('direct');
+    await client.search('x', 'series');
   });
 
   it('pesquisa filmes com idioma pt-BR e mapeia resultados', async () => {
@@ -170,7 +216,7 @@ describe('cliente TMDB', () => {
 
     await clientWith(db, fetchImpl).search('x', 'movie');
     expect(receivedKey).toBe('chave-salva');
-    expect(await clientWith(db, fetchImpl).hasApiKey()).toBe(true);
+    expect(await clientWith(db, fetchImpl).hasTmdbAccess()).toBe(true);
   });
 
   it('completa dados ausentes com o idioma original', async () => {
@@ -397,7 +443,6 @@ describe('cliente TMDB', () => {
       productionStatus: 'Ended',
       totalSeasons: 2,
     });
-    // Temporada 0 vem primeiro (ordenação numérica) e a temporada vazia é ignorada.
     expect(bundle.seasons.map((season) => season.seasonNumber)).toEqual([0, 1]);
     expect(bundle.seasons[0]?.episodes).toHaveLength(2);
     expect(bundle.seasons[0]?.episodes[0]).toMatchObject({
@@ -549,16 +594,30 @@ describe('cliente TMDB', () => {
     expect(calls).toBe(2);
   });
 
-  it('valida a chave consultando a configuração do TMDB', async () => {
+  it('testa a conexão usando uma rota permitida pelo proxy', async () => {
     const fetchImpl = createFetchMock((url) => {
-      expect(url.pathname).toBe('/3/configuration');
-      return jsonResponse({ images: {} });
+      expect(url.origin).toBe('https://proxy.epilog.test');
+      expect(url.pathname).toBe('/3/trending/all/day');
+      expect(url.searchParams.get('api_key')).toBeNull();
+      return jsonResponse({ results: [] });
     });
-    await expect(clientWith(db, fetchImpl).testApiKey()).resolves.toBeUndefined();
+    await expect(
+      clientWith(db, fetchImpl, null, 'https://proxy.epilog.test').testConnection()
+    ).resolves.toBeUndefined();
+  });
+
+  it('valida a chave pessoal na API direta do TMDB', async () => {
+    const fetchImpl = createFetchMock((url) => {
+      expect(url.origin).toBe('https://api.themoviedb.org');
+      expect(url.pathname).toBe('/3/trending/all/day');
+      expect(url.searchParams.get('api_key')).toBe('env-key');
+      return jsonResponse({ results: [] });
+    });
+    await expect(clientWith(db, fetchImpl).testConnection()).resolves.toBeUndefined();
   });
 
   it('descreve erros em português para a interface', () => {
-    expect(describeTmdbError(new TmdbError('x', 'no-key'))).toMatch(/chave/i);
+    expect(describeTmdbError(new TmdbError('x', 'no-key'))).toMatch(/conexão/i);
     expect(describeTmdbError(new TmdbError('x', 'rate-limit'))).toMatch(/aguarde/i);
     expect(describeTmdbError(new TmdbError('x', 'network'))).toMatch(/conexão/i);
     expect(describeTmdbError(new Error('qualquer'))).toMatch(/não foi possível/i);

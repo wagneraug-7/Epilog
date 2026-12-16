@@ -307,7 +307,6 @@ describe('backup', () => {
       const parsed = validateBackup(legacy);
       expect(parsed.items[0]?.seasons[0]?.episodes[0]?.userRating).toBe(9);
 
-      // Backups v4 já usam a escala unificada e não são convertidos.
       const v4 = validateBackup({ ...legacy, version: 4 });
       expect(v4.items[0]?.seasons[0]?.episodes[0]?.userRating).toBe(4.5);
     } finally {
@@ -344,7 +343,6 @@ describe('backup', () => {
       expect(after?.userRating).toBe(3);
       expect(after?.notes).toBe('Nota local');
 
-      // Campos vazios no aparelho são preenchidos pelo backup.
       await updateMediaReview(target, existingId, { userRating: null, notes: null });
       await importBackup(target, backup);
       const filled = await getMediaItem(target, existingId);
@@ -625,9 +623,7 @@ describe('backup', () => {
         ],
       });
       const targetEpisodes = await getSeriesEpisodes(target, existingId);
-      // Episódio 1: anotação local deve prevalecer; avaliação vazia é preenchida.
       await updateEpisode(target, targetEpisodes[0]!.id, { notes: 'Anotação local' });
-      // Episódio 2: avaliação local deve prevalecer; anotação vazia é preenchida.
       await updateEpisode(target, targetEpisodes[1]!.id, { userRating: 2 });
 
       await importBackup(target, backup);

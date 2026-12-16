@@ -6,13 +6,6 @@ export interface Migration {
   statements: string;
 }
 
-/**
- * Migrações versionadas. Nunca edite uma migração já publicada: adicione uma
- * nova com statements idempotentes sempre que possível.
- *
- * Regra de ouro: atualizar metadados nunca pode apagar o histórico do usuário.
- * Colunas `watched`/`watched_at` são preservadas pelos repositórios.
- */
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -203,10 +196,6 @@ export async function getUserVersion(db: SqlExecutor): Promise<number> {
   return row?.user_version ?? 0;
 }
 
-/**
- * Aplica as migrações pendentes. Cada migração roda em uma transação para não
- * deixar o banco em estado parcial. Retorna a versão final.
- */
 export async function migrate(db: SqlExecutor): Promise<number> {
   let current = await getUserVersion(db);
   for (const migration of MIGRATIONS) {

@@ -15,21 +15,12 @@ export interface PreviewSeasonSectionProps {
   expanded: boolean;
   loading: boolean;
   error: string | null;
-  /** `null` enquanto os episódios ainda não foram carregados. */
   episodes: TmdbSeasonEpisode[] | null;
-  /** Notas IMDb da temporada, indexadas pelo número do episódio. */
   imdbRatings?: Record<number, number>;
   onToggle: () => void;
   onRetry: () => void;
 }
 
-/**
- * Temporada da prévia de uma série do TMDB.
- *
- * Somente leitura: expande para listar os episódios (sem checkboxes de
- * progresso, já que o título ainda não está na biblioteca). Temporadas sem
- * episódios cadastrados no TMDB também aparecem, com mensagem própria.
- */
 export function PreviewSeasonSection({
   season,
   expanded,

@@ -28,7 +28,6 @@ export interface MediaRatingSheetProps {
   onSave: (review: MediaReviewValue) => Promise<void> | void;
 }
 
-/** Atalhos de nota usados acima do teclado numérico. */
 const PRESET_RATINGS = [5, 6, 7, 8, 9, 10];
 
 export function parseRatingInput(input: string): {
@@ -49,11 +48,6 @@ function pluralizeEpisodes(count: number): string {
   return `${count} ${count === 1 ? 'episódio avaliado' : 'episódios avaliados'}`;
 }
 
-/**
- * Edição da avaliação pessoal (0,1–10,0) e das anotações gerais de um
- * filme ou série. Reutiliza o `ModalSheet` e as mesmas regras do
- * `updateMediaReview`.
- */
 export function MediaRatingSheet({
   visible,
   mediaType,

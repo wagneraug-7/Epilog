@@ -2,11 +2,8 @@ import type { MediaItemWithProgress, MediaType } from '@/types/models';
 
 export interface LeaderboardEntry {
   item: MediaItemWithProgress;
-  /** Posição no ranking, começando em 1. */
   rank: number;
-  /** Nota geral do título; entradas sem nota nunca entram. */
   rating: number;
-  /** Média dos episódios (apenas séries com episódios avaliados). */
   episodeAverageRating: number | null;
 }
 
@@ -30,14 +27,6 @@ function compareNullableDateDesc(
   return b.localeCompare(a);
 }
 
-/**
- * Monta o ranking individual de um único tipo de mídia.
- *
- * - Filtra estritamente `mediaType` (séries nunca se misturam com filmes).
- * - Inclui apenas títulos com nota pessoal (`userRating !== null`).
- * - Ordena por nota geral, depois pela média dos episódios (somente séries,
- *   com nulos ao final), depois pela última visualização/atividade.
- */
 export function buildLeaderboard(
   items: readonly MediaItemWithProgress[],
   mediaType: MediaType

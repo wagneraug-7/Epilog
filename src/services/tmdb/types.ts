@@ -26,9 +26,7 @@ export interface TmdbMediaDetails {
   runtime: number | null;
   productionStatus: string | null;
   totalSeasons: number | null;
-  /** Identificador IMDb devolvido pelo TMDB em `external_ids`. */
   imdbId: string | null;
-  /** Onde assistir/alugar/comprar no Brasil, quando o TMDB informa. */
   watchProviders: WatchProviders | null;
 }
 
@@ -52,12 +50,6 @@ export interface TmdbSeasonBundle {
   episodes: TmdbSeasonEpisode[];
 }
 
-/**
- * Resumo de temporada exatamente como o TMDB lista em `/tv/{id}`.
- *
- * Inclui temporadas sem episódios cadastrados (`episodeCount === 0`), que não
- * são importadas para a biblioteca, mas aparecem na prévia da série.
- */
 export interface TmdbSeasonSummary {
   seasonNumber: number;
   tmdbId: number | null;
@@ -70,12 +62,9 @@ export interface TmdbSeasonSummary {
 export interface TmdbSeriesBundle {
   media: TmdbMediaDetails;
   seasons: TmdbSeasonBundle[];
-  /** Todas as temporadas listadas pelo TMDB, inclusive as sem episódios. */
   seasonSummaries: TmdbSeasonSummary[];
   warnings: string[];
 }
-
-// --- Formatos brutos da API (apenas os campos usados) ---
 
 export interface RawWatchProviderEntry {
   provider_id: number;
@@ -123,7 +112,6 @@ export interface RawTvSearchResponse {
   total_results: number;
 }
 
-/** Resposta de `/movie/{id}/recommendations` e `/tv/{id}/recommendations`. */
 export interface RawRecommendationsResponse {
   page: number;
   results: {

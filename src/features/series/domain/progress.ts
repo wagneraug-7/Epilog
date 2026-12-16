@@ -21,20 +21,16 @@ export interface NextEpisode {
   episodeNumber: number;
   name: string | null;
   airDate: string | null;
-  /** Indica que o episódio ainda não foi exibido. */
   isFuture: boolean;
 }
 
 export interface SeriesProgress {
-  /** Totais de temporadas regulares (>= 1). Especiais (temporada 0) não entram. */
   totalEpisodes: number;
   watchedEpisodes: number;
   remainingEpisodes: number;
   percent: number;
-  /** Progresso por temporada regular; use `getSeasonProgress(episodes, 0)` para especiais. */
   seasons: SeasonProgress[];
   nextEpisode: NextEpisode | null;
-  /** Todos os episódios regulares conhecidos foram assistidos. Não significa "concluída". */
   isCaughtUp: boolean;
 }
 
@@ -63,23 +59,11 @@ export function getSeasonProgress(
   };
 }
 
-/**
- * Calcula o progresso de uma série a partir dos episódios conhecidos.
- *
- * Regra importante: estar "em dia" (todos os episódios exibidos assistidos)
- * não conclui a série automaticamente. O status pessoal é sempre do usuário.
- *
- * Temporada 0 (especiais) é acompanhada à parte: `getSeasonProgress(episodes, 0)`
- * calcula o progresso dela, mas os especiais **não** entram no total, no
- * percentual, no "próximo episódio" nem em `isCaughtUp` — eles nunca são
- * exigidos para considerar a série em dia ou sugerir conclusão.
- */
 export function computeSeriesProgress(
   episodes: ProgressEpisodeInput[],
   options: { today?: string } = {}
 ): SeriesProgress {
   const sorted = [...episodes].sort(compareEpisodes);
-  // Somente temporadas regulares (>= 1) contam para o progresso oficial.
   const regular = sorted.filter((episode) => episode.seasonNumber > 0);
   const totalEpisodes = regular.length;
   const watchedEpisodes = regular.filter((episode) => episode.watched).length;
@@ -128,9 +112,6 @@ export function isProductionFinished(productionStatus: string | null | undefined
   return FINISHED_PRODUCTION_STATUSES.has(productionStatus.trim().toLowerCase());
 }
 
-/**
- * Sugestão (nunca automática) de conclusão: produção encerrada e progresso 100%.
- */
 export function suggestSeriesCompletion(
   productionStatus: string | null | undefined,
   progress: Pick<SeriesProgress, 'isCaughtUp'>

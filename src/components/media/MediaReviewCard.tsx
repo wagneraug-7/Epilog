@@ -20,10 +20,6 @@ function pluralizeEpisodes(count: number): string {
   return `${count} ${count === 1 ? 'avaliado' : 'avaliados'}`;
 }
 
-/**
- * Resumo da avaliação pessoal de um título. Toca para abrir o
- * `MediaRatingSheet` e editar nota/anotações.
- */
 export function MediaReviewCard({
   mediaType,
   userRating,

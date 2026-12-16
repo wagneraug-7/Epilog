@@ -316,7 +316,6 @@ describe('repositório de séries', () => {
 
     const seasons = await getSeasonsWithProgress(db, mediaId);
     expect(seasons.map((season) => season.seasonNumber)).toEqual([0, 1, 2]);
-    // Temporada 0 não entra na contagem oficial de temporadas.
     expect((await getMediaItem(db, mediaId))?.totalSeasons).toBe(2);
 
     await expect(addSeason(db, mediaId, { seasonNumber: 0 })).rejects.toBeInstanceOf(
@@ -351,12 +350,9 @@ describe('repositório de séries', () => {
     expect(specials).toHaveLength(2);
     expect((await getMediaItem(db, mediaId))?.totalSeasons).toBe(1);
 
-    // Especial assistido não é removido quando some da fonte.
     await setEpisodeWatched(db, specials[0]!.id, true);
     await refreshSeriesMetadata(db, mediaId, { seasons: [SEASON_ONE] });
 
-    // Temporada 0 ausente na fonte, mas com episódio assistido, é mantida
-    // intacta (o refresh não mexe em temporadas legadas preservadas).
     specials = (await getSeriesEpisodes(db, mediaId)).filter(
       (episode) => episode.seasonNumber === 0
     );
@@ -653,10 +649,8 @@ describe('repositório de séries', () => {
     expect(episodeOne?.userRating).toBe(5);
     expect(episodeOne?.notes).toBe('Favorito pessoal');
 
-    // Episódio removido da fonte, mas com anotação pessoal, não é excluído.
     expect(episodeTwo?.notes).toBe('Anotação sem assistir');
 
-    // Temporada ausente na fonte, sem episódios assistidos, mas com avaliação.
     const seasonTwoAfter = after.filter((episode) => episode.seasonNumber === 2);
     expect(seasonTwoAfter).toHaveLength(3);
     expect(seasonTwoAfter[0]?.userRating).toBe(3);

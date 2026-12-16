@@ -38,9 +38,7 @@ export interface EpisodeDetailSheetProps {
   episode: Episode;
   mediaItemId: number;
   seasonNumber: number;
-  /** Nome da série, usado no card compartilhado do episódio. */
   seriesTitle: string;
-  /** Pôster da série, exibido no card compartilhado do episódio. */
   seriesPosterPath: string | null;
   isManual: boolean;
   onClose: () => void;

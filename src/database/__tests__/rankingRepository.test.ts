@@ -89,16 +89,13 @@ describe('ranking de episódios', () => {
     for (const id of [a1, a2, a3, b1, c1, c2]) {
       await updateEpisode(db, id!, { userRating: 9.5 });
     }
-    // A3 fica com nota menor para testar o primeiro critério.
     await updateEpisode(db, a3!, { userRating: 9.0 });
 
-    // Reassistido: a primeira data registrada é a que conta.
     await setEpisodeWatched(db, a1!, true, '2024-02-10T20:00:00.000Z');
     await setEpisodeWatched(db, a1!, true, '2024-01-10T20:00:00.000Z');
     await setEpisodeWatched(db, a2!, true, '2024-01-05T20:00:00.000Z');
     await setEpisodeWatched(db, b1!, true, '2024-01-01T20:00:00.000Z');
     await setEpisodeWatched(db, c1!, true, '2024-01-01T20:00:00.000Z');
-    // C2 fica sem primeira visualização (nunca assistido).
 
     const ranking = await listEpisodeRanking(db);
 

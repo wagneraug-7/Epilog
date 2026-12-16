@@ -29,18 +29,6 @@ function cacheMediaType(mediaType: MediaType): ExternalRecommendationMediaType {
   return mediaType === 'series' ? 'tv' : 'movie';
 }
 
-/**
- * Monta um slider de recomendações externas para um tipo de mídia.
- *
- * Fluxo resiliente:
- * 1. escolhe um título concluído com nota >= 7,0 (com rotação diária);
- * 2. usa o cache fresco (24h) quando existir;
- * 3. sem cache fresco, consulta o TMDB apenas se houver chave;
- * 4. se a consulta falhar (offline), reaproveita o cache vencido;
- * 5. filtra o que já está na biblioteca e oculta o slider sem resultados.
- *
- * Nenhuma falha é propagada: a Home simplesmente não exibe o slider.
- */
 export async function loadExternalRecommendationSlider({
   db,
   client,
@@ -67,20 +55,19 @@ export async function loadExternalRecommendationSlider({
       cacheFresh = isExternalRecommendationCacheFresh(entry.updatedAt, nowMs);
     }
   } catch {
-    // Cache ilegível não impede uma nova consulta.
   }
 
   let recommendations: TmdbSearchItem[] = cacheFresh ? cached : [];
 
   if (!cacheFresh) {
-    let hasApiKey = false;
+    let hasAccess = false;
     try {
-      hasApiKey = await client.hasApiKey();
+      hasAccess = await client.hasTmdbAccess();
     } catch {
-      hasApiKey = false;
+      hasAccess = false;
     }
 
-    if (hasApiKey) {
+    if (hasAccess) {
       try {
         const fetched = await client.getRecommendations(source.tmdbId, mediaType);
         recommendations = sanitizeExternalRecommendations(fetched);
@@ -92,10 +79,8 @@ export async function loadExternalRecommendationSlider({
             recommendations
           );
         } catch {
-          // Falha ao gravar o cache não impede exibir o resultado desta sessão.
         }
       } catch {
-        // Offline ou erro do TMDB: usa o cache vencido quando existir.
         recommendations = cached;
       }
     } else {

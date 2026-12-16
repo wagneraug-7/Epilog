@@ -42,12 +42,6 @@ function updateStatusLabel(): string {
   return 'Versão embutida no app';
 }
 
-/**
- * Seção de atualizações: versão instalada, canal OTA e verificação manual.
- *
- * A checagem combina `expo-updates` (bundle JavaScript) com um `version.json`
- * remoto opcional, que avisa quando existe um novo APK nativo para instalar.
- */
 export function UpdatesSettingsSection({ version }: { version: string }) {
   const theme = useTheme();
   const [checking, setChecking] = useState(false);
@@ -112,7 +106,6 @@ export function UpdatesSettingsSection({ version }: { version: string }) {
           }
         }
       } catch {
-        // version.json é opcional: falhas de rede não devem gerar erro na tela.
       }
     }
 

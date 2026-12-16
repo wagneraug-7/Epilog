@@ -9,7 +9,12 @@ import {
   SETTINGS_KEYS,
 } from '@/database/repositories/settingsRepository';
 import { describeTmdbError } from '@/services/tmdb/client';
-import { envTmdbApiKey, useTmdbClient } from '@/services/tmdb/useTmdbClient';
+import type { TmdbConnectionMode } from '@/services/tmdb/client';
+import {
+  envTmdbApiKey,
+  envTmdbProxyUrl,
+  useTmdbClient,
+} from '@/services/tmdb/useTmdbClient';
 import { toErrorMessage } from '@/hooks/useAsyncData';
 import { useTheme } from '@/theme/ThemeProvider';
 import { AppText } from '@/components/ui/AppText';
@@ -22,7 +27,12 @@ import {
   type InlineMessage,
 } from '@/components/settings/SettingsCard';
 
-/** Seção do TMDB: chave da API, teste de conexão, salvamento e remoção. */
+function fallbackMode(): TmdbConnectionMode {
+  if (envTmdbApiKey) return 'direct';
+  if (envTmdbProxyUrl) return 'proxy';
+  return 'none';
+}
+
 export function TmdbSettingsSection() {
   const db = useDatabaseExecutor();
   const theme = useTheme();
@@ -30,22 +40,25 @@ export function TmdbSettingsSection() {
 
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [storedKey, setStoredKey] = useState<string | null>(null);
+  const [mode, setMode] = useState<TmdbConnectionMode | null>(null);
   const [keyBusy, setKeyBusy] = useState<'save' | 'test' | 'remove' | null>(null);
   const [keyMessage, setKeyMessage] = useState<InlineMessage | null>(null);
 
   useEffect(() => {
     let active = true;
-    getSetting(db, SETTINGS_KEYS.tmdbApiKey)
-      .then((value) => {
-        if (active) setStoredKey(value);
+    Promise.all([getSetting(db, SETTINGS_KEYS.tmdbApiKey), client.connectionMode()])
+      .then(([value, currentMode]) => {
+        if (!active) return;
+        setStoredKey(value);
+        setMode(currentMode);
       })
       .catch(() => {
-        // Sem chave salva o aplicativo continua funcionando no modo manual.
+        if (active) setMode(fallbackMode());
       });
     return () => {
       active = false;
     };
-  }, [db]);
+  }, [client, db]);
 
   const saveApiKey = async () => {
     const value = apiKeyInput.trim();
@@ -55,13 +68,15 @@ export function TmdbSettingsSection() {
       if (!value) {
         await deleteSetting(db, SETTINGS_KEYS.tmdbApiKey);
         setStoredKey(null);
-        setKeyMessage({ tone: 'info', text: 'Chave salva removida.' });
+        setMode(fallbackMode());
+        setKeyMessage({ tone: 'info', text: 'Chave própria removida. O proxy padrão volta a ser usado.' });
         return;
       }
       await setSetting(db, SETTINGS_KEYS.tmdbApiKey, value);
       setStoredKey(value);
+      setMode('direct');
       setApiKeyInput('');
-      setKeyMessage({ tone: 'success', text: 'Chave do TMDB salva neste dispositivo.' });
+      setKeyMessage({ tone: 'success', text: 'Chave própria do TMDB salva neste dispositivo.' });
     } catch (error) {
       setKeyMessage({ tone: 'error', text: toErrorMessage(error) });
     } finally {
@@ -69,11 +84,11 @@ export function TmdbSettingsSection() {
     }
   };
 
-  const testApiKey = async () => {
+  const testConnection = async () => {
     setKeyBusy('test');
     setKeyMessage(null);
     try {
-      await client.testApiKey();
+      await client.testConnection();
       setKeyMessage({ tone: 'success', text: 'Conexão com o TMDB funcionando.' });
     } catch (error) {
       setKeyMessage({ tone: 'error', text: describeTmdbError(error) });
@@ -89,7 +104,8 @@ export function TmdbSettingsSection() {
     try {
       await deleteSetting(db, SETTINGS_KEYS.tmdbApiKey);
       setStoredKey(null);
-      setKeyMessage({ tone: 'info', text: 'Chave do TMDB removida deste dispositivo.' });
+      setMode(fallbackMode());
+      setKeyMessage({ tone: 'info', text: 'Chave própria removida. O proxy padrão volta a ser usado.' });
     } catch (error) {
       setKeyMessage({ tone: 'error', text: toErrorMessage(error) });
     } finally {
@@ -99,13 +115,25 @@ export function TmdbSettingsSection() {
 
   return (
     <SettingsCard
-      title="TMDB"
-      description="A chave permite pesquisar e importar capas, sinopses, temporadas e episódios. Cadastros manuais continuam funcionando sem ela."
+      title="Configuração Avançada · Chave própria do TMDB (opcional)"
+      description="O aplicativo já vem conectado ao TMDB e funciona pronto para uso, sem chave. Abra esta seção apenas se quiser usar sua própria chave."
+      collapsible
+      defaultExpanded={false}
     >
       {storedKey ? (
         <View style={[settingsStyles.keyStatus, { borderColor: theme.colors.border }]}>
           <AppText variant="caption" color={theme.colors.textSecondary}>
-            Chave salva neste dispositivo: {storedKey.slice(0, 4)}••••{storedKey.slice(-4)}
+            Chave própria salva neste dispositivo: {storedKey.slice(0, 4)}••••{storedKey.slice(-4)}
+          </AppText>
+        </View>
+      ) : mode === null ? (
+        <AppText variant="caption" color={theme.colors.textMuted}>
+          Verificando a conexão com o TMDB…
+        </AppText>
+      ) : mode === 'proxy' ? (
+        <View style={[settingsStyles.keyStatus, { borderColor: theme.colors.border }]}>
+          <AppText variant="caption" color={theme.colors.textSecondary}>
+            Conexão padrão ativa pelo proxy do Epilog. Nenhuma chave é necessária.
           </AppText>
         </View>
       ) : envTmdbApiKey ? (
@@ -116,7 +144,7 @@ export function TmdbSettingsSection() {
         </View>
       ) : (
         <AppText variant="caption" color={theme.colors.textMuted}>
-          Nenhuma chave configurada. Você ainda pode usar o catálogo manual.
+          Nenhum proxy ou chave configurados neste build. O catálogo manual continua funcionando.
         </AppText>
       )}
 
@@ -128,7 +156,7 @@ export function TmdbSettingsSection() {
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry
-        helper="A chave fica salva somente neste aparelho."
+        helper="A chave fica salva somente neste aparelho e tem prioridade sobre o proxy."
       />
 
       <View style={settingsStyles.actions}>
@@ -145,7 +173,7 @@ export function TmdbSettingsSection() {
           icon="pulse-outline"
           variant="secondary"
           size="sm"
-          onPress={testApiKey}
+          onPress={testConnection}
           loading={keyBusy === 'test'}
           disabled={keyBusy !== null && keyBusy !== 'test'}
         />

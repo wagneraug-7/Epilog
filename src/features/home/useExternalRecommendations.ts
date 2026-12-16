@@ -14,13 +14,6 @@ export interface ExternalRecommendationSliders {
 
 const EMPTY: ExternalRecommendationSliders = { series: null, movie: null };
 
-/**
- * Carrega os dois sliders de recomendações externas sem bloquear a Home.
- *
- * Enquanto as consultas acontecem (ou quando não há cache nem chave), os
- * sliders permanecem ocultos. A rotação é diária e cada tipo usa uma semente
- * levemente diferente para não variar sempre no mesmo dia.
- */
 export function useExternalRecommendations(
   items: readonly MediaItemWithProgress[]
 ): ExternalRecommendationSliders {

@@ -13,7 +13,6 @@ export function tmdbPosterUrl(
 
 export type TmdbStillSize = 'w300' | 'w780' | 'original';
 
-/** URL de um still horizontal (16:9) do TMDB. */
 export function tmdbStillUrl(
   stillPath: string | null | undefined,
   size: TmdbStillSize = 'w300'
@@ -27,7 +26,6 @@ export function tmdbStillUrl(
 
 export type TmdbLogoSize = 'w45' | 'w92' | 'original';
 
-/** URL do logotipo de uma plataforma de streaming do TMDB. */
 export function tmdbLogoUrl(
   logoPath: string | null | undefined,
   size: TmdbLogoSize = 'w45'
@@ -56,19 +54,11 @@ export function formatPercent(value: number): string {
   return `${Math.round(value)}%`;
 }
 
-/** Nota pessoal de 0,1 a 10,0 com uma casa decimal e vírgula (pt-BR). */
 export function formatUserRating(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return value.toFixed(1).replace('.', ',');
 }
 
-/**
- * Formata um total de minutos assistidos em pt-BR.
- *
- * - abaixo de 1 hora: `45 min`
- * - abaixo de 24 horas: `12h 30min` (ou `12h` quando não há minutos)
- * - a partir de 24 horas: `3d 14h` (ou `3d` quando não há horas)
- */
 export function formatWatchDuration(totalMinutes: number): string {
   if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return '0 min';
 

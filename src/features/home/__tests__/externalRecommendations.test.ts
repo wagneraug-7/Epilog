@@ -281,7 +281,7 @@ describe('sliders de recomendações externas', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('oculta silenciosamente quando não há chave nem cache', async () => {
+  it('oculta silenciosamente quando não há conexão nem cache', async () => {
     const items = [makeItem({ title: 'Matrix', tmdbId: 603, userRating: 8.5 })];
     const fetchImpl = jest.fn();
 

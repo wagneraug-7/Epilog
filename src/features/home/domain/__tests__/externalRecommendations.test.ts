@@ -138,7 +138,6 @@ describe('motor de recomendações externas', () => {
     expect(selectExternalRecommendationSource(items, 'movie', 2)?.item.title).toBe(
       'Nota 9,3'
     );
-    // A janela volta ao início e o quarto colocado nunca é escolhido.
     expect(selectExternalRecommendationSource(items, 'movie', 3)?.item.title).toBe(
       'Nota 9,5'
     );

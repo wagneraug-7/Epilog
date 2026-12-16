@@ -52,10 +52,6 @@ export async function getAllSettings(db: SqlExecutor): Promise<Record<string, st
   return Object.fromEntries(rows.map((row) => [row.key, row.value]));
 }
 
-/**
- * Ordenação salva da Biblioteca. Valores ausentes ou desconhecidos caem no
- * padrão `recent_activity`, sem lançar erro.
- */
 export async function getLibrarySort(db: SqlExecutor): Promise<LibrarySortOption> {
   const stored = await getSetting(db, SETTINGS_KEYS.librarySort);
   return isLibrarySortOption(stored) ? stored : DEFAULT_LIBRARY_SORT;

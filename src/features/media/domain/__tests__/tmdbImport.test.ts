@@ -40,7 +40,6 @@ function createBundle(): TmdbSeriesBundle {
       imdbId: 'tt0903747',
       watchProviders: null,
     },
-    // O cliente TMDB já entrega ordenado, mas a conversão garante a ordem.
     seasons: [
       {
         seasonNumber: 2,

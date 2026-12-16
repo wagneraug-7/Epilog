@@ -3,7 +3,6 @@ import type { ImdbEpisodeRating } from '@/services/imdb/cinemetaService';
 import type { CreateMediaInput, GeneratedSeason, LibraryStatus } from '@/types/models';
 import { nowIso } from '@/utils/date';
 
-/** Converte os detalhes de um filme do TMDB no formato de criação local. */
 export function createInputFromTmdbMovie(
   details: TmdbMediaDetails,
   status: LibraryStatus
@@ -38,14 +37,6 @@ function indexEpisodeRatings(
   return index;
 }
 
-/**
- * Converte as temporadas de um pacote do TMDB no formato local.
- *
- * A temporada 0 (especiais) é preservada quando veio do TMDB e fica ordenada
- * numericamente antes das temporadas regulares — mesma ordem usada por
- * `getSeasonsWithProgress` na interface. As notas IMDb por episódio são
- * aplicadas quando fornecidas.
- */
 export function toGeneratedSeasonsFromBundle(
   bundle: TmdbSeriesBundle,
   episodeRatings?: readonly ImdbEpisodeRating[]
@@ -75,12 +66,6 @@ export function toGeneratedSeasonsFromBundle(
     }));
 }
 
-/**
- * Converte um pacote de série (detalhes + temporadas) no formato de criação local.
- *
- * `totalSeasons` conta apenas temporadas regulares (>= 1), como o TMDB faz:
- * especiais não distorcem a contagem oficial da série.
- */
 export function createInputFromTmdbSeries(
   bundle: TmdbSeriesBundle,
   status: LibraryStatus,
